@@ -13,7 +13,7 @@ a WSL Linux (Ubuntu). The app only starts them with the options chosen in its wi
 The first build also installs the build tools and downloads U-Boot and Linux (setup: 00_toolchain.sh,
 00_qemu.sh, 01_get_sources.sh), so WSL needs the internet then.
 """
-import os, re, shutil, subprocess, threading, time
+import os, re, shutil, subprocess, time
 
 STEPS = {
     'setup': ['01_get_sources.sh', '00_toolchain.sh', '00_qemu.sh'],     # (00_qemu needs 01's packages)

@@ -1,13 +1,20 @@
 """Tests the Setup exe without a window: install into a temporary folder, check, upgrade, a running app
 blocks setup, uninstall, check that nothing is left. Uses the real Start menu / Desktop / Apps entry of
-this Windows user for a moment (the same names the real install uses) and removes them again; refuses to
-run when Ardzy is already installed for this user.
+this Windows user for a moment (the same names the real install uses) and removes them again. When Ardzy is
+already installed for this user, its Apps entry and shortcuts are saved first and put back at the end.
 
-    python installer/test_installer.py [path of the Setup exe]"""
+    python installer/test_installer.py [path of the Setup exe]      (default: the newest pc_app/dist/Ardzy-*-Setup.exe)"""
 import glob, json, os, subprocess, sys, tempfile, time, urllib.request, winreg
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SETUP = sys.argv[1] if len(sys.argv) > 1 else sorted(glob.glob(os.path.join(HERE, '..', 'dist', 'Ardzy-*-Setup.exe')))[-1]
+if len(sys.argv) > 1:
+    SETUP = sys.argv[1]
+else:
+    _found = sorted(glob.glob(os.path.join(HERE, '..', 'dist', 'Ardzy-*-Setup.exe')))
+    SETUP = _found[-1] if _found else ''
+if not SETUP.lower().endswith('.exe') or not os.path.isfile(SETUP):
+    # checked before anything is touched (an option such as --help would otherwise be taken for the Setup's path)
+    sys.exit(__doc__ + '\n\nNo Setup exe at %r: build one with installer/make_installer.py or give its path.' % SETUP)
 KEY = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\Ardzy'
 START = os.path.join(os.environ['APPDATA'], 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Ardzy.lnk')
 SETTINGS = os.path.join(os.environ['APPDATA'], 'Ardzy')

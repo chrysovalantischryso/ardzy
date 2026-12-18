@@ -7,7 +7,6 @@ Files: Documents/07_Learn_FPGA.html and Documents/learn/ (learn_data.js, learn.j
 """
 import json
 import os
-import re
 import shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))

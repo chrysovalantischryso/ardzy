@@ -14,7 +14,7 @@ and it draws a new one, never the same twice.
 The decoder runs in the FPGA's network engine (mlp_engine.v, 76 000 weights). Next to it the engine
 holds project 16's digit reader, so the FPGA can check what it drew.
 """
-import base64, math, os, random, shutil, sys, time
+import base64, math, os, shutil, sys, time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))

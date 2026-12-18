@@ -1920,6 +1920,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(403, {'ok': False, 'out': 'forbidden'})
         try:
             self.send(200, self.api(method, path, a))
+        except urllib.error.HTTPError as e:      # the board is there and answered with an error: show its own words
+            try:
+                said = json.loads(e.read() or b'{}').get('out')
+            except (ValueError, AttributeError, OSError):
+                said = None
+            self.send(200, {'ok': False, 'out': said or 'the board answered %d (%s)' % (e.code, e.reason)})
         except urllib.error.URLError as e:
             self.send(200, {'ok': False, 'out': 'board not reachable (%s)' % getattr(e, 'reason', e), 'offline': True})
         except (socket.timeout, ConnectionError, OSError, ValueError) as e:
