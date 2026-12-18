@@ -3,7 +3,6 @@ from the protocol rules (not from the encoders): CW, RTTY (Baudot), PSK31 (varic
 
     python modes_decode_test.py
 """
-import math
 import os
 import sys
 

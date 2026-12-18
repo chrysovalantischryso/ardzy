@@ -169,7 +169,7 @@ class Assembler:
                 except AsmError as e:
                     raise AsmError('line %d: %s  (%s)' % (no, e, raw.strip()))
                 except (IndexError, ValueError) as e:
-                    raise AsmError('line %d: bad instruction (%s)' % (no, raw.strip()))
+                    raise AsmError('line %d: bad instruction: %s  (%s)' % (no, e, raw.strip()))
         while len(out) % 4:
             out.append(0)
         words = [int.from_bytes(out[i:i + 4], 'little') for i in range(0, len(out), 4)]

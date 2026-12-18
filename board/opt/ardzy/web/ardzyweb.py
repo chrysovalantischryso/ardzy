@@ -13,6 +13,8 @@ STATE = '/var/lib/ardzy'
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME_RE = re.compile(r'^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,64}$')   # never "." or ".." (they point outside a project)
 PART_RE = re.compile(r'^[A-Za-z0-9_.+-]+$')     # parts of a path inside an uploaded zip (TinyGPS++.h)
+ZIP_UNPACKED_MAX = 256 * 1024 * 1024            # an uploaded zip may not unpack to more (it would fill the SD card)
+TERM_GET_OK = ('read', 'list')                  # terminal calls that only read; the others must be POST
 DISCOVERY_PORT = 41414
 HTTP_PORT = 80
 
@@ -239,7 +241,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return False
         return True
 
+    def cross_site(self):
+        """True for a request that a web page from another site made in a browser: the browser names that site in
+        Origin. Refused, so a page on the internet can not drive the board through the PC's browser (upload, run,
+        the terminal). The Ardzy app sends no Origin (it is not a browser) and this board's own page sends its own
+        address, so both pass."""
+        origin = self.headers.get('Origin')
+        if origin is None:
+            return False
+        if urlparse(origin).netloc.lower() == (self.headers.get('Host') or '').lower():
+            return False
+        self.send(403, {'ok': False, 'out': 'refused: a request from another web site (%s)' % origin[:80]})
+        return True
+
+    def body_size(self):
+        """The Content-Length of the request: 0 when there is none, -1 when it is not a number or negative."""
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            return -1
+        return n if n >= 0 else -1
+
     def do_GET(self):
+        if self.cross_site():
+            return
         path, q = self.q()
         if path == '/':
             return self.send(200, open(os.path.join(HERE, 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
@@ -289,6 +314,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def term(self, path, q, body):
         if TERMS is None:
             return self.send(404, {'ok': False, 'out': 'no terminal on this board (ardzy_link.py missing)'})
+        if self.command != 'POST' and path.rsplit('/', 1)[-1] not in TERM_GET_OK:
+            # opening a shell or typing into it is never a GET: a web page can make a browser send any GET
+            # (an <img> is enough), with no Origin to refuse it by
+            return self.send(405, {'ok': False, 'out': 'this terminal call must be a POST'})
         try:
             return self.send(200, dict(TERMS.http(self.command, path, q, body), ok=True))
         except (ValueError, OSError) as e:
@@ -346,10 +375,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass
 
     def do_POST(self):
+        if self.cross_site():
+            return
         path, q = self.q()
         n = q.get('p', '')
         if path.startswith('/api/term/'):
-            size = int(self.headers.get('Content-Length', 0) or 0)
+            size = self.body_size()
             return self.term(path, q, self.rfile.read(size) if 0 < size <= 1 << 20 else b'')
         if path == '/api/load':
             return self.name_ok(n) and self.send(200, ardzy('load', n, *(['--default'] if q.get('default') else [])))
@@ -369,11 +400,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, ardzy('poke', q.get('a', '0'), q.get('v', '0')))
         if path == '/api/config':
             # settings come in the body (JSON), so a password never appears in a URL or a log
-            size = int(self.headers.get('Content-Length', 0) or 0)
+            size = self.body_size()
+            if not 0 <= size <= 1 << 16:
+                return self.send(400, {'ok': False, 'out': 'bad request size'})
             try:
                 vals = json.loads(self.rfile.read(size) or b'{}') if size else {}
             except ValueError:
                 return self.send(400, {'ok': False, 'out': 'bad JSON'})
+            if not isinstance(vals, dict):
+                return self.send(400, {'ok': False, 'out': 'settings must be a JSON object'})
             args = ['%s=%s' % (k, v) for k, v in vals.items() if re.fullmatch(r'[a-z_]+', str(k))]
             if not args:
                 return self.send(200, {'ok': False, 'out': 'nothing to change'})
@@ -403,9 +438,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_PUT(self):
         """PUT /api/upload?p=<project>&f=<file>  body = file bytes (.zip is unpacked)."""
+        if self.cross_site():
+            return
         path, q = self.q()
         if path == '/api/system/update':                # an Ardzy update bundle (tar.gz)
-            size = int(self.headers.get('Content-Length', 0))
+            size = self.body_size()
             if not 0 < size <= 400 * 1024 * 1024:
                 return self.send(413, {'ok': False, 'out': 'bundle missing or too big'})
             dst = '/var/tmp/ardzy-update.tar.gz'
@@ -437,7 +474,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return
         if path == '/api/bench/upload':                 # network speed test: read and drop
-            size, got = int(self.headers.get('Content-Length', 0)), 0
+            size, got = max(0, self.body_size()), 0
             while got < size:
                 chunk = self.rfile.read(min(1 << 16, size - got))
                 if not chunk:
@@ -449,28 +486,47 @@ class Handler(http.server.BaseHTTPRequestHandler):
         n, f = q.get('p', ''), q.get('f', '')
         if not (self.name_ok(n) and self.name_ok(f)):
             return
-        size = int(self.headers.get('Content-Length', 0))
+        size = self.body_size()
+        if size < 0:
+            return self.send(400, {'ok': False, 'out': 'bad request size'})
         if size > 64 * 1024 * 1024:
             return self.send(413, {'ok': False, 'out': 'file too big'})
         data = self.rfile.read(size)
         d = os.path.join(PROJ, n)
-        os.makedirs(d, exist_ok=True)
-        if f.lower().endswith('.zip'):
-            # folders are kept (a sketch's libraries/...); every part of a path must be a plain name
+        try:
+            os.makedirs(d, exist_ok=True)
+            if f.lower().endswith('.zip'):
+                return self.unzip(data, d, f)
+            with open(os.path.join(d, f), 'wb') as out:
+                out.write(data)
+        except OSError as e:                           # e.g. the SD card is full
+            return self.send(200, {'ok': False, 'out': 'could not save %s: %s' % (f, e)})
+        self.send(200, {'ok': True, 'out': 'saved ' + f})
+
+    def unzip(self, data, d, f):
+        """Unpack an uploaded zip into project folder d. Folders are kept (a sketch's libraries/...), but every part
+        of a path must be a plain name; nothing is written when the zip is broken or would unpack too big."""
+        try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
+                todo = []
                 for m in z.infolist():
                     parts = [x for x in m.filename.replace('\\', '/').split('/') if x]
                     if m.is_dir() or not parts or len(parts) > 12 or not all(PART_RE.match(x) and x not in ('.', '..')
                                                                               for x in parts):
                         continue
+                    todo.append((m, parts))
+                total = sum(m.file_size for m, _ in todo)
+                if total > ZIP_UNPACKED_MAX:
+                    return self.send(200, {'ok': False, 'out': '%s would unpack to %d MB (at most %d MB)'
+                                           % (f, total >> 20, ZIP_UNPACKED_MAX >> 20)})
+                for m, parts in todo:
                     dst_path = os.path.join(d, *parts)
                     os.makedirs(os.path.dirname(dst_path), exist_ok=True)
                     with z.open(m) as src, open(dst_path, 'wb') as dst:
                         shutil.copyfileobj(src, dst)
-        else:
-            with open(os.path.join(d, f), 'wb') as out:
-                out.write(data)
-        self.send(200, {'ok': True, 'out': 'saved ' + f})
+        except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError) as e:   # broken, odd packing, password
+            return self.send(200, {'ok': False, 'out': '%s is not a usable zip file (%s)' % (f, e)})
+        self.send(200, {'ok': True, 'out': 'saved %s (%d files)' % (f, len(todo))})
 
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):

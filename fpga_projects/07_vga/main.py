@@ -1,6 +1,4 @@
 # 07 VGA demo: a status screen with the board's temperature graph, a clock and colour bars.
-import math
-import os
 import time
 from blocks import Bus, VGA, require
 

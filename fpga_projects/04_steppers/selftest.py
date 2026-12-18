@@ -1,6 +1,5 @@
 # 04 Steppers self-test: needs nothing connected (it makes step pulses on J8 pins 5 and 12 and counts
 # them back at the pins). Checks exact stops, the speed profile and the stop commands.
-import math
 import time
 from blocks import Bus, Stepper, require
 

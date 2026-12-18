@@ -7,7 +7,7 @@ Safety: nothing here touches the FPGA unless the ardzy_io design is loaded and a
 its ID, and the version-2 registers are only used when the ID says "ARZ2" (an address outside
 the loaded design would give a bus error). The 4 board-ID straps can never be outputs.
 """
-import struct, threading, time
+import time
 import hwapi
 from hwapi import Mem, io_map, io_ready, IO_GPIO
 

@@ -7,7 +7,7 @@ Safety    : pins used by NAND / Ethernet / SD / UART can not be changed; FPGA re
             touched while the ardzy_io design is loaded (an empty FPGA address would freeze the bus);
             board-ID straps are never driven; the NAND is mounted read-only by the kernel.
 """
-import glob, json, mmap, os, re, struct, subprocess, sys, threading, time
+import glob, json, mmap, os, re, subprocess, sys, threading, time
 sys.path.insert(0, '/usr/lib/python3/dist-packages')
 import ardzy_board  # noqa: E402
 
