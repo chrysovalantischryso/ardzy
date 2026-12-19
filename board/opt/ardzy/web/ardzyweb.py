@@ -3,6 +3,7 @@
 Pure Python standard library. HTTP on port 80 (http://ardzy.local), discovery on UDP 41414:
 the PC sends "ARDZY_DISCOVER" (broadcast), every Ardzy board answers with its info as JSON."""
 import http.server, json, os, re, subprocess, socketserver, sys, zipfile, io, shutil, socket, threading, struct, time
+import ipaddress, traceback
 from urllib.parse import urlparse, parse_qs
 
 sys.path.insert(0, '/usr/lib/python3/dist-packages')
@@ -15,6 +16,7 @@ NAME_RE = re.compile(r'^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,64}$')   # never "." or "..
 PART_RE = re.compile(r'^[A-Za-z0-9_.+-]+$')     # parts of a path inside an uploaded zip (TinyGPS++.h)
 ZIP_UNPACKED_MAX = 256 * 1024 * 1024            # an uploaded zip may not unpack to more (it would fill the SD card)
 TERM_GET_OK = ('read', 'list')                  # terminal calls that only read; the others must be POST
+PEEK_MAX = 256                                  # registers one /api/peek may read
 DISCOVERY_PORT = 41414
 HTTP_PORT = 80
 
@@ -217,9 +219,78 @@ HW_POST = {  # POST /api/...?args  -> changes something
 }
 
 
+def own_host(host):
+    """True when a browser reached this board by one of its own names: an IP address, localhost, the hostname or
+    <hostname>.local. Any other name is a web site whose name was pointed at the board (DNS rebinding): its pages
+    would count as the board's own, so their requests are refused."""
+    h = (host or '').strip().lower()
+    if not h:
+        return True                               # (HTTP/1.0 without Host: no browser sends that)
+    if h.startswith('['):                         # [fe80::1]:80
+        h = h[1:h.find(']')] if ']' in h else h[1:]
+    elif h.count(':') == 1:                       # name:port or 1.2.3.4:port
+        h = h.split(':')[0]
+    try:
+        ipaddress.ip_address(h.split('%')[0])
+        return True
+    except ValueError:
+        pass
+    name = socket.gethostname().lower()
+    return h.rstrip('.') in ('localhost', name, name + '.local')
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
+    answered = False
+
     def log_message(self, *a):
         pass
+
+    def send_response(self, code, message=None):
+        self.answered = True
+        super().send_response(code, message)
+
+    def do_GET(self):
+        self.guarded(self.get)
+
+    def do_POST(self):
+        self.guarded(self.post)
+
+    def do_PUT(self):
+        self.guarded(self.put)
+
+    def guarded(self, fn):
+        """Every request: refuse other web sites, and always answer, also when something unexpected goes wrong
+        (a dropped connection looks like "board not reachable" in the app)."""
+        self.answered = False
+        if self.foreign_host() or self.cross_site():
+            return
+        try:
+            fn()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:
+            traceback.print_exc()
+            if not self.answered:
+                self.send(500, {'ok': False, 'out': 'board error (%s): %s' % (type(e).__name__, e)})
+
+    def from_browser(self):
+        """Browsers send these headers with every request (a page's script can not remove them); the Ardzy app and
+        the serial link send none of them."""
+        return any(self.headers.get(h) for h in ('Origin', 'Sec-Fetch-Site', 'Sec-Fetch-Mode')) or \
+            'Mozilla/' in (self.headers.get('User-Agent') or '')
+
+    def foreign_host(self):
+        if not self.from_browser() or own_host(self.headers.get('Host')):
+            return False
+        name = socket.gethostname()
+        msg = ('refused: this board was reached as "%s". Open it as http://%s.local or by its IP address.'
+               % ((self.headers.get('Host') or '')[:80], name))
+        if urlparse(self.path).path == '/':
+            self.send(403, ('<!DOCTYPE html><meta charset="utf-8"><title>Ardzy</title><p>%s</p>'
+                            % msg.replace('&', '&amp;').replace('<', '&lt;')).encode(), 'text/html; charset=utf-8')
+        else:
+            self.send(403, {'ok': False, 'out': msg})
+        return True
 
     def send(self, code, body, ctype='application/json'):
         if not isinstance(body, (bytes, bytearray)):
@@ -262,9 +333,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return -1
         return n if n >= 0 else -1
 
-    def do_GET(self):
-        if self.cross_site():
-            return
+    def get(self):
         path, q = self.q()
         if path == '/':
             return self.send(200, open(os.path.join(HERE, 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
@@ -283,7 +352,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(404, {'ok': False, 'out': 'not found or too big'})
             return self.send(200, open(p, 'rb').read(), 'text/plain; charset=utf-8')
         if path == '/api/peek':
-            return self.send(200, ardzy('peek', q.get('a', '0'), q.get('n', '1')))
+            # a read of an FPGA address with nothing behind it freezes the board, and a web page can make a browser
+            # send any GET (an <img>) with no Origin to refuse it by: reading registers is a POST too
+            return self.send(405, {'ok': False, 'out': 'reading registers must be a POST (update the Ardzy app)'})
         if path == '/api/nand/backup':
             return self.nand_backup(q.get('raw') == '1')
         if path == '/api/config':
@@ -304,7 +375,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             st['old_kernel_kept'] = os.path.exists('/boot/zImage.old')
             return self.send(200, st)
         if path == '/api/bench/download':
-            return self.bench_download(q.get('mb', '20'))
+            try:
+                mb = int(q.get('mb', '20'))
+            except ValueError:
+                return self.send(400, {'ok': False, 'out': 'mb: a whole number of megabytes'})
+            return self.bench_download(mb)
         if path.startswith('/api/term/'):
             return self.term(path, q, b'')
         if path.startswith('/api/hw') or path in HW_GET:
@@ -329,9 +404,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(404, {'ok': False, 'out': 'not found'})
         try:
             r = fn(q)
-            self.send(200, dict(r, ok=True) if isinstance(r, dict) else {'ok': True, 'out': r})
         except (ValueError, OSError) as e:
-            self.send(200, {'ok': False, 'out': str(e)})
+            return self.send(200, {'ok': False, 'out': str(e)})
+        except Exception as e:                   # (a bad value the function did not expect: hz=0, ...)
+            traceback.print_exc()
+            return self.send(200, {'ok': False, 'out': '%s: %s' % (type(e).__name__, e)})
+        self.send(200, dict(r, ok=True) if isinstance(r, dict) else {'ok': True, 'out': r})
 
     def nand_backup(self, raw):
         """Stream the NAND (read-only) to the PC: raw = exact copy incl. spare (OOB) bytes and bad blocks."""
@@ -362,7 +440,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def bench_download(self, mb):
         """Network speed test: mb megabytes of zeros, the PC measures the time."""
-        size = max(1, min(200, int(mb))) * 2**20
+        size = max(1, min(200, mb)) * 2**20
         self.send_response(200)
         self.send_header('Content-Type', 'application/octet-stream')
         self.send_header('Content-Length', str(size))
@@ -374,9 +452,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def do_POST(self):
-        if self.cross_site():
-            return
+    def post(self):
         path, q = self.q()
         n = q.get('p', '')
         if path.startswith('/api/term/'):
@@ -396,6 +472,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, ardzy('default', n or 'none'))
         if path == '/api/delete':
             return self.name_ok(n) and self.send(200, ardzy('delete', n))
+        if path == '/api/peek':
+            try:
+                count = int(q.get('n', '1'), 0)
+            except ValueError:
+                count = 0
+            if not 1 <= count <= PEEK_MAX:
+                return self.send(400, {'ok': False, 'out': 'n: 1 to %d registers' % PEEK_MAX})
+            return self.send(200, ardzy('peek', q.get('a', '0'), str(count)))
         if path == '/api/poke':
             return self.send(200, ardzy('poke', q.get('a', '0'), q.get('v', '0')))
         if path == '/api/config':
@@ -436,10 +520,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.hw_call(HW_POST[path], q)
         self.send(404, {'ok': False, 'out': 'not found'})
 
-    def do_PUT(self):
+    def put(self):
         """PUT /api/upload?p=<project>&f=<file>  body = file bytes (.zip is unpacked)."""
-        if self.cross_site():
-            return
         path, q = self.q()
         if path == '/api/system/update':                # an Ardzy update bundle (tar.gz)
             size = self.body_size()

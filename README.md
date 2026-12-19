@@ -148,7 +148,9 @@ The default login is **root / root**: change it (App: System, Settings; or `pass
 **The password protects SSH and the console, not the board's web service.** The web service (port 80, which the
 app uses) has no login: anyone on the same network can upload and run programs on the board. Use the board on a
 network you trust (your own LAN, or a cable straight to your PC), never on a shared or public one. Web pages from
-other sites can not use it through your browser: the board refuses them (from the next board update).
+other sites can not use it through your browser: the board refuses them (from the next board update). In a browser,
+open the board as `http://ardzy.local` (its name) or by its IP address: other names are refused, so a web site can
+not pass itself off as the board.
 
 Step by step with drawings (flashing, `ardzy.txt`, jumpers, what the LEDs mean, the UART console on J12,
 the U-Boot prompt, updates, safe mode, troubleshooting): **document 09, "Flash, boot, use, and the UART

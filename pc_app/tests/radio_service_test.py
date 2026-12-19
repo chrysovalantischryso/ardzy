@@ -17,9 +17,14 @@ import urllib.parse
 import urllib.request
 import wave
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import real_board  # noqa: E402
+
 FORCE = '--force' in sys.argv
-_args = [a for a in sys.argv[1:] if a != '--force']
+_args = real_board.args()
 BOARD = 'http://' + (_args[0] if _args else 'ardzy.local')
+real_board.confirm(BOARD[7:], bool(_args), 'it loads the FM radio project and transmits on 27.12 MHz, low power, '
+                   'for a few minutes; your radio.json is put back')
 P = '12_fm_radio'
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.normpath(os.path.join(HERE, '..', '..', 'fpga_projects', P))
@@ -76,15 +81,21 @@ def config(**changes):
 
 
 # keep the user's settings; never interrupt a radio that is on air
-try:
-    saved = call('GET', '/api/file?p=%s&f=radio.json' % P)
-except Exception:
-    saved = None
+def _get_saved():
+    try:
+        return call('GET', '/api/file?p=%s&f=radio.json' % P)
+    except Exception:
+        return None
+
+
+keep = real_board.KeepFile(_get_saved, lambda d: put('radio.json', d), BOARD[7:], P, 'radio.json')
+saved = keep.data
 try:
     live = json.loads(call('GET', '/api/file?p=%s&f=status.json' % P))
 except Exception:
     live = None
 if live and live.get('on') and abs(time.time() - live.get('time', 0)) < 10 and not FORCE:
+    keep.forget()
     sys.exit('The radio is on air (%.3f MHz): not testing. Switch it off first, or add --force.' % live['freq_mhz'])
 if saved:
     call('PUT', '/api/upload?p=%s&f=radio.json' % P, json.dumps({'on': False}).encode())
@@ -244,6 +255,5 @@ s = status()
 check('transmitter off again', s and s['on'] is False and s['rf_hz'] == 0, '%s Hz' % (s or {}).get('rf_hz'))
 config(delete=['test_tone.wav'], audio={'playlist': [], 'source': 'tones'})
 time.sleep(1)
-if saved:                                        # the user's settings back
-    put('radio.json', saved)
+keep.restore()                                   # the user's settings back
 print('RESULT: %d of %d ok' % (sum(results), len(results)))

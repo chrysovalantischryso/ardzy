@@ -19,7 +19,11 @@ TPL = os.path.join(APP, 'templates')
 BOARD = 'http://ardzy.local'
 PROJ = 'learn_test'
 sys.path.insert(0, APP)
+sys.path.insert(0, HERE)
 
+import real_board  # noqa: E402  (tests/)
+real_board.confirm('ardzy.local', False, 'it builds the lessons (their .bit files in pc_app/templates change), '
+                   'then loads each one as project learn_test and runs it')
 args = sys.argv[1:]
 NOBUILD = '--nobuild' in args
 names = [a for a in args if not a.startswith('--')] or sorted(n for n in os.listdir(TPL) if n.startswith('learn_'))

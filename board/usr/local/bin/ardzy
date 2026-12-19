@@ -133,6 +133,15 @@ def to_fpga_bin(path, force=False):
             % (part or '?', info['idcode'], CHIP_IDCODE))
     return swap32(raw), info
 
+def fpga_change_starts():
+    """Called just before the FPGA gets a new design. The web service, the logger and the I/O view read the
+    pin-control registers only while fpga_design says ardzy_io: say "none" first, and give a reader that has just
+    checked a moment to finish (a read during programming would freeze the board's bus)."""
+    was_io = read(os.path.join(STATE, 'fpga_design')) == 'ardzy_io' or read(os.path.join(STATE, 'current')) == 'ardzy_io'
+    write_state('fpga_design', 'none')     # (not removed: without the file the readers go by "current")
+    if was_io:
+        time.sleep(0.2)
+
 def find_bitstream(d):
     c = sorted(glob.glob(os.path.join(d, '*.bit')) + glob.glob(os.path.join(d, '*.bin')),
                key=os.path.getmtime, reverse=True)
@@ -259,6 +268,7 @@ def cmd_load(args):
             f.write(data)
         print('FPGA  <- %s  (%s %s %s)' % (os.path.basename(bit), info.get('design', ''),
                                           info.get('part', ''), info.get('date', '')))
+        fpga_change_starts()
         overlay_remove()
         t = time.time()
         overlay_apply(make_overlay(d, fw), d)
@@ -360,13 +370,41 @@ def cmd_delete(args):
     if read(os.path.join(STATE, 'default')) == args[0]:
         write_state('default', None)
     shutil.rmtree(d, ignore_errors=True)
+    try:                                   # its FPGA image, made at every load (2 to 4 MB)
+        os.remove(os.path.join(FW_DIR, args[0] + '.bin'))
+    except OSError:
+        pass
     print('deleted ' + args[0])
+
+PL_RANGES = ((0x40000000, 0x7FFFFFFF), (0x80000000, 0xBFFFFFFF))   # the FPGA's two AXI windows (M_AXI_GP0, GP1)
+
+def number(text, what):
+    try:
+        return int(text, 0)
+    except ValueError:
+        die('%s: not a number: %s (for example 0x41200000)' % (what, text))
+
+def check_address(a, n=1):
+    """Nothing answers in the FPGA's address windows while it has no design: a read or write there freezes
+    the board (only a power cycle helps), so it is refused."""
+    if a < 0 or a + 4 * n - 1 > 0xFFFFFFFF:
+        die('address 0x%x is outside the 32-bit address space' % a)
+    if read(FPGA + '/state') == 'operating':
+        return
+    for lo, hi in PL_RANGES:
+        if a <= hi and a + 4 * n - 1 >= lo:
+            die('0x%08x is an FPGA address and the FPGA has no design (state: %s): load a project first'
+                % (max(a, lo), read(FPGA + '/state', '?')))
 
 def cmd_peek(args):
     from ardzy import peek
     if not args:
         die('usage: ardzy peek <addr> [count]')
-    a = int(args[0], 0); n = int(args[1], 0) if len(args) > 1 else 1
+    a = number(args[0], 'address') & ~3
+    n = number(args[1], 'count') if len(args) > 1 else 1
+    if not 1 <= n <= 4096:
+        die('count: 1 to 4096 registers')
+    check_address(a, n)
     for i in range(n):
         print('0x%08x: 0x%08x' % (a + 4 * i, peek(a + 4 * i)))
 
@@ -374,7 +412,9 @@ def cmd_poke(args):
     from ardzy import poke
     if len(args) < 2:
         die('usage: ardzy poke <addr> <value>')
-    poke(int(args[0], 0), int(args[1], 0))
+    a = number(args[0], 'address') & ~3
+    check_address(a)
+    poke(a, number(args[1], 'value'))
 
 def cmd_bitinfo(args):
     if not args:
@@ -394,6 +434,7 @@ def load_pin_control():
     os.makedirs(FW_DIR, exist_ok=True)
     with open('/lib/firmware/ardzy/pin-control.bin', 'wb') as f:
         f.write(data)
+    fpga_change_starts()
     overlay_remove()
     overlay_apply(make_overlay(os.path.dirname(PIN_CONTROL_BIT), 'ardzy/pin-control.bin'), '/tmp')
     write_state('fpga_design', 'ardzy_io')
