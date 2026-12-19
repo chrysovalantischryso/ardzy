@@ -13,9 +13,14 @@ import time
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import real_board  # noqa: E402
+
 FORCE = '--force' in sys.argv
-_args = [a for a in sys.argv[1:] if a != '--force']
+_args = real_board.args()
 BOARD = 'http://' + (_args[0] if _args else 'ardzy.local')
+real_board.confirm(BOARD[7:], bool(_args), 'it loads the FM radio project and transmits on 27.12 MHz, low power, '
+                   'for a few minutes; your radio.json is put back')
 P = '12_fm_radio'
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.normpath(os.path.join(HERE, '..', '..', 'fpga_projects', P))
@@ -70,14 +75,23 @@ def send(cfg):
 
 
 # ---------------------------------------------------------------- the user's settings, then upload
+def _get_saved():
+    try:
+        return call('GET', '/api/file?p=%s&f=radio.json' % P)
+    except Exception:
+        return None
+
+
+keep = real_board.KeepFile(_get_saved, lambda d: put('radio.json', d), BOARD[7:], P, 'radio.json')
+saved = keep.data
 try:
-    saved = call('GET', '/api/file?p=%s&f=radio.json' % P)
-    user = json.loads(saved)
-except Exception:
-    saved, user = None, {}
+    user = json.loads(saved) if saved is not None else {}
+except ValueError:
+    user = {}
 s0 = status()
 if s0 and time.time() - s0.get('time', 0) < 6 and s0.get('on') and not FORCE:
     print('The radio is on air now: not testing (add --force to stop it for the test).')
+    keep.forget()
     sys.exit(1)
 info = json.loads(call('GET', '/api/info'))
 was = info.get('current')
@@ -186,7 +200,10 @@ user['rev'] = rev[0] + 1
 put('radio.json', json.dumps(dict(user, delete=['paint_image.pgm', 'fax_image.pgm']), indent=1).encode())
 s = wait(lambda s: s.get('rev') == rev[0] + 1, 10)
 time.sleep(1)
-put('radio.json', saved if saved is not None else json.dumps(user, indent=1).encode())   # your file exactly
+if saved is not None:
+    keep.restore()                                # your file exactly
+else:
+    put('radio.json', json.dumps(user, indent=1).encode())
 left = json.loads(call('GET', '/api/status'))
 files = next((x['files'] for x in left['projects'] if x['name'] == P), [])
 check('your radio.json is back (transmitter %s), test pictures gone' % ('on' if user.get('on') else 'off'),

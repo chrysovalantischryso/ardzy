@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ardzy 0.2 BETA</title>
+<title>Ardzy</title>
 <style>
 :root {
   --bg: #f4f6f4; --panel: #ffffff; --text: #1b2420; --muted: #5d6b64; --line: #d9e0dc;
@@ -50,8 +50,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
 </head>
 <body>
 <header>
-  <h1><b>Ardzy</b> <small style="font-size:.5em;opacity:.7">0.2 BETA</small></h1>
-  <span>Zynq like an Arduino &middot; Antminer S9 board &middot; XC7Z010 &middot; 512 MB</span>
+  <h1><b>Ardzy</b> <small id="ver" style="font-size:.5em;opacity:.7"></small></h1>
+  <span>Zynq like an Arduino &middot; <span id="boardName">Antminer S9 board</span> &middot; XC7Z010</span>
 </header>
 <main>
   <section class="wide">
@@ -189,7 +189,7 @@ async function upload(run) {
 }
 
 async function peek() {
-  const r = await api('GET', '/api/peek?a=' + encodeURIComponent($('addr').value.trim()) + '&n=4');
+  const r = await api('POST', '/api/peek?a=' + encodeURIComponent($('addr').value.trim()) + '&n=4');
   $('regs').textContent = r.out;
 }
 async function poke() {
@@ -198,6 +198,12 @@ async function poke() {
   if (r.ok) peek();
 }
 
+// the version and the board from the board itself (a number written here would go out of date)
+api('GET', '/api/info').then(i => {
+  $('ver').textContent = i.ardzy + ' BETA';
+  document.title = 'Ardzy ' + i.ardzy + ' BETA';
+  if (i.board_name) $('boardName').textContent = i.board_name;
+}).catch(() => {});
 refresh(); refreshLog();
 setInterval(refresh, 3000);
 setInterval(refreshLog, 1000);

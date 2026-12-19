@@ -4,9 +4,12 @@ A channel stuck at 0 or 1 in the capture memory shows up as a mismatch.
 
     python la_channel_test.py [host]
 """
-import json, sys, time, urllib.request
+import json, os, sys, time, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import real_board  # noqa: E402
 
-HOST = sys.argv[1] if len(sys.argv) > 1 else 'ardzy.local'
+HOST = (real_board.args() or ['ardzy.local'])[0]
+real_board.confirm(HOST, bool(real_board.args()), 'it captures the pins with the logic analyzer (drives nothing)')
 
 
 def call(method, path):

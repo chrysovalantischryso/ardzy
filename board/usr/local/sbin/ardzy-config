@@ -18,7 +18,7 @@ Settings:
     ssh        on | off                                                  default on
     at_boot    pin-control | none | <project name>                       default pin-control
 """
-import hashlib, json, os, re, subprocess, sys
+import hashlib, ipaddress, json, os, re, subprocess, sys
 
 CONF = '/boot/ardzy.txt'
 STATE = '/var/lib/ardzy'
@@ -34,6 +34,7 @@ HEADER = '''# Ardzy board settings. The Ardzy app writes this file; you can also
 #   at_boot   pin-control | none | <project name>
 '''
 NETFILE = '/etc/systemd/network/10-eth.network'
+CONTROL = re.compile(r'[\x00-\x1f\x7f]')      # line breaks, tabs, ...: never in a setting
 
 
 def log(msg):
@@ -98,6 +99,45 @@ def valid_hostname(h):
     return re.fullmatch(r'[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?', h or '') is not None
 
 
+def is_ip(v):
+    try:
+        ipaddress.ip_address(v)
+        return True
+    except ValueError:
+        return False
+
+
+def is_interface(v):
+    """An address, best with its prefix: 192.168.1.50/24."""
+    try:
+        ipaddress.ip_interface(v)
+        return True
+    except ValueError:
+        return False
+
+
+def problem(k, v):
+    """What is wrong with value v for setting k, or None. A line break would end up as an extra line in
+    ardzy.txt or in the network file (another setting), so control characters are never accepted."""
+    if CONTROL.search(v):
+        return 'no line breaks or other control characters'
+    if k == 'hostname' and not valid_hostname(v.lower()):
+        return 'letters, digits and -, up to 32'
+    if k == 'network' and v.lower() not in ('auto', 'static', 'linklocal'):
+        return 'auto, static or linklocal'
+    if k == 'address' and v and not is_interface(v):
+        return 'an address with its prefix, for example 192.168.1.50/24'
+    if k == 'gateway' and v and not is_ip(v):
+        return 'an address, for example 192.168.1.1'
+    if k == 'dns' and not all(is_ip(d) for d in v.replace(',', ' ').split()):
+        return 'addresses with spaces between them, for example 1.1.1.1 8.8.8.8'
+    if k == 'ssh' and v.lower() not in ('on', 'off', 'yes', 'no', '1', '0', 'true', 'false'):
+        return 'on or off'
+    if k == 'at_boot' and v not in ('', 'none', 'pin-control') and not re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', v):
+        return 'pin-control, none or a project name'
+    return None
+
+
 def apply_hostname(v, live):
     v = v.lower()
     if not valid_hostname(v):
@@ -127,14 +167,19 @@ def apply_password(vals):
 
 
 def network_text(vals):
-    mode = vals.get('network', 'auto')
+    mode = vals.get('network', 'auto').lower()
     head = '[Match]\nName=eth* en*\n\n[Network]\nMulticastDNS=no\n'
-    if mode == 'static' and vals.get('address'):
-        t = head + 'Address=%s\nLinkLocalAddressing=yes\n' % vals['address']
-        if vals.get('gateway'):
+    address = vals.get('address', '')
+    if mode == 'static' and address:
+        if not is_interface(address):            # (ardzy.txt can be edited on a PC: check it here too)
+            log('address %r not valid: DHCP instead, so the board stays reachable' % address)
+            return head + 'DHCP=yes\nLinkLocalAddressing=yes\n'
+        t = head + 'Address=%s\nLinkLocalAddressing=yes\n' % address
+        if is_ip(vals.get('gateway', '')):
             t += 'Gateway=%s\n' % vals['gateway']
-        for d in vals.get('dns', '').split():
-            t += 'DNS=%s\n' % d
+        for d in vals.get('dns', '').replace(',', ' ').split():
+            if is_ip(d):
+                t += 'DNS=%s\n' % d
         return t
     if mode == 'linklocal':
         return head + 'DHCP=no\nLinkLocalAddressing=yes\n'
@@ -257,9 +302,11 @@ def main():
             k = k.strip().lower()
             if k not in DEFAULTS:
                 sys.exit('unknown setting ' + k)
-            if k == 'hostname' and not valid_hostname(val.strip().lower()):
-                sys.exit('hostname: letters, digits and -, up to 32')
-            vals[k] = val.strip()
+            val = val.strip()
+            why = problem(k, val)
+            if why:                              # (before anything is written)
+                sys.exit('%s: %s' % (k, why))
+            vals[k] = val
             changed.append(k)
         write_conf(vals)
         apply(vals, live=True, only=changed)
