@@ -202,9 +202,9 @@ def bench(test):
         a = bytearray(32 * 2**20)
         t0 = time.perf_counter()
         for _ in range(4):
-            b = bytes(a)
+            bytes(a)
         cp = 4 * 32 / (time.perf_counter() - t0)
-        del a, b
+        del a
         r = subprocess.run(['dd', 'if=/dev/zero', 'of=/dev/null', 'bs=1M', 'count=1024'], capture_output=True, text=True)
         m = re.search(r'([\d.,]+) ([GM])B/s', r.stderr)
         fill = float(m.group(1).replace(',', '.')) * (1000 if m.group(2) == 'G' else 1) if m else None
