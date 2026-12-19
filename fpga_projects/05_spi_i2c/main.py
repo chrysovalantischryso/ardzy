@@ -1,6 +1,5 @@
 # 05 SPI and I2C demo: scans the I2C bus and reads what it knows (BME280 / BMP280 id, DS3231 time,
 # SSD1306 present), and reads the JEDEC id of an SPI flash chip on J2 (W25Qxx).
-import time
 from blocks import Bus, SPI, I2C, require
 
 bus = Bus()

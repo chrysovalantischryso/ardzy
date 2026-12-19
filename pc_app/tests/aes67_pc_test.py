@@ -19,9 +19,13 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
+sys.path.insert(0, HERE)
 import aes67_pc  # noqa: E402
+import real_board  # noqa: E402
 
-NAME = sys.argv[1] if len(sys.argv) > 1 else 'ardzy.local'
+NAME = (real_board.args() or ['ardzy.local'])[0]
+real_board.confirm(NAME, bool(real_board.args()), 'it loads the FM radio project and plays a tone through it '
+                   '(transmitter off); your radio.json is put back')
 BOARD = 'http://' + NAME
 P = '12_fm_radio'
 PROJ = os.path.normpath(os.path.join(HERE, '..', '..', 'fpga_projects', P))
@@ -83,10 +87,16 @@ for a in socket.getaddrinfo(NAME, 80, 0, socket.SOCK_STREAM):
         break
 host = host or socket.getaddrinfo(NAME, 80)[0][4][0]
 print('board at', host)
-live = status()
+try:
+    live = status()
+except urllib.error.HTTPError as e:      # no status.json: the radio service is not running, so not on air
+    if e.code != 404:
+        raise
+    live = {}
 if live.get('on'):
     sys.exit('The radio is on air: not testing.')
-saved = call('GET', '/api/file?p=%s&f=radio.json' % P)
+keep = real_board.KeepFile(lambda: call('GET', '/api/file?p=%s&f=radio.json' % P),
+                           lambda d: call('PUT', '/api/upload?p=%s&f=radio.json' % P, d), NAME, P, 'radio.json')
 for f in ('main.py', 'aes67.py'):
     call('PUT', '/api/upload?p=%s&f=%s' % (P, f), open(os.path.join(PROJ, f), 'rb').read())
 call('POST', '/api/load?p=' + P, b'', timeout=120)
@@ -153,5 +163,5 @@ try:
         rel.close()
     sender.terminate()
 finally:
-    call('PUT', '/api/upload?p=%s&f=radio.json' % P, saved)
+    keep.restore()
 print('RESULT: %d of %d ok' % (sum(results), len(results)))

@@ -1920,6 +1920,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(403, {'ok': False, 'out': 'forbidden'})
         try:
             self.send(200, self.api(method, path, a))
+        except urllib.error.HTTPError as e:      # the board is there and answered with an error: show its own words
+            try:
+                said = json.loads(e.read() or b'{}').get('out')
+            except (ValueError, AttributeError, OSError):
+                said = None
+            self.send(200, {'ok': False, 'out': said or 'the board answered %d (%s)' % (e.code, e.reason)})
         except urllib.error.URLError as e:
             self.send(200, {'ok': False, 'out': 'board not reachable (%s)' % getattr(e, 'reason', e), 'offline': True})
         except (socket.timeout, ConnectionError, OSError, ValueError) as e:
@@ -2028,7 +2034,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             log('%s: %s' % (act, r.get('out', '')), 'ok' if r.get('ok') else 'err')
             return r
         if path == '/api/board/peek':
-            return board.call('GET', '/api/peek?a=%s&n=%s' % (q(a['addr']), q(str(a.get('n', 4)))))
+            url = '/api/peek?a=%s&n=%s' % (q(a['addr']), q(str(a.get('n', 4))))
+            try:
+                return board.call('POST', url)
+            except urllib.error.HTTPError as e:
+                if e.code != 404:                # an older board system reads registers with a GET only
+                    raise
+                return board.call('GET', url)
         if path == '/api/board/poke':
             return board.call('POST', '/api/poke?a=%s&v=%s' % (q(a['addr']), q(a['value'])))
         if path == '/api/board/proxy':

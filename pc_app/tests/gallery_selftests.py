@@ -12,9 +12,14 @@ import time
 import urllib.parse
 import urllib.request
 
-args = [a for a in sys.argv[1:]]
-BOARD = 'http://' + (args.pop(0) if args and not re.match(r'^\d\d_', args[0]) else 'ardzy.local')
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import real_board  # noqa: E402
+
+args = real_board.args()
+NAMED = bool(args) and not re.match(r'^\d\d_', args[0])
+BOARD = 'http://' + (args.pop(0) if NAMED else 'ardzy.local')
+real_board.confirm(BOARD[7:], NAMED, 'it loads every ready project and runs its self-test (pins, sound, radio)')
 GAL = os.path.normpath(os.path.join(HERE, '..', '..', 'fpga_projects'))
 SKIP = ('guide.md', 'guide.html', 'pins.xdc', 'top.v', 'selftest.py', 'project.json')
 
