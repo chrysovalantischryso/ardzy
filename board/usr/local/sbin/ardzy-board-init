@@ -15,7 +15,7 @@ The boot loader leaves these pins in GPIO mode but with the output driver off (t
 so the pin settings are written here (SLCR MIO_PIN registers), then the lines are exported
 to /sys/class/gpio/gpioN (Linux GPIO number = MIO number on this kernel).
 """
-import mmap, os, struct, sys, time
+import mmap, os, sys, time
 sys.path.insert(0, '/usr/lib/python3/dist-packages')
 import ardzy_board  # noqa: E402
 

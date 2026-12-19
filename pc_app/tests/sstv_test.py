@@ -74,3 +74,4 @@ for mode in ('martin1', 'scottie1', 'robot36'):
     check('%s: pixels from the pitch' % sstv.MODES[mode]['name'], med < 3 and p90 < 12,
           '%d pixels: error median %.1f, 90 %% below %.1f (of 255)' % (len(errs), med, p90))
 print('RESULT: %d of %d ok' % (sum(results), len(results)))
+sys.exit(0 if results and all(results) else 1)

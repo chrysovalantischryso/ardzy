@@ -122,3 +122,4 @@ for delay in (0.0, 1.5):
     check('delay %.1f s: the click comes out %.1f s later' % (delay, delay), delay - 0.02 <= lat <= delay + 0.12,
           'it came %.3f s later (the rest is the 0.1 s kept ready)' % lat)
 print('RESULT: %d of %d ok' % (sum(results), len(results)))
+sys.exit(0 if results and all(results) else 1)

@@ -33,7 +33,7 @@ Commands:
   ardzy led green|red|ps on|off  the board's status LEDs (ARM side)
   ardzy buttons [-w]             state of the IP / Reset buttons (-w = watch)
 """
-import os, sys, struct, subprocess, shutil, time, json, re, glob
+import os, sys, struct, subprocess, shutil, time, re, glob
 sys.path.insert(0, '/usr/lib/python3/dist-packages')
 import ardzy_board  # noqa: E402  (which board: Antminer S9, EBAZ4205, ...)
 

@@ -207,3 +207,4 @@ for m, info in sstv.MODES.items():
     check('SSTV %s: %.1f s' % (info['name'], t), abs(t - info['seconds']) < 1.5, '(about %.1f s)' % info['seconds'])
 
 print('RESULT: %d of %d ok' % (sum(results), len(results)))
+sys.exit(0 if results and all(results) else 1)

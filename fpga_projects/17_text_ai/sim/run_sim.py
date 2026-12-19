@@ -34,7 +34,6 @@ def main():
             sim.run('%s#%d' % (name.replace(' ', '_'), len(sim.cases)), cfg, layers, x)
     try:
         import text_model as tm
-        from blocks import MLP
         lay = [{'w': np.frombuffer(__import__('base64').b64decode(''.join(getattr(tm, 'W%d' % (k + 1)))), np.int8).reshape(tm.SHAPES[k]),
                 'b': getattr(tm, 'B%d' % (k + 1)), 'shift': tm.SHIFTS[k], 'act': tm.ACTS[k]} for k in range(3)]
         sim2 = sim
