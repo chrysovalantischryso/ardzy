@@ -23,7 +23,6 @@ def run(name, mail=0, timeout=30):
     rv.w(5, mail)                                  # MAIL_IN: what the program reads at 0x80000014
     t = time.time()
     rv.start()
-    out = ''
     while time.time() - t < timeout:
         text = rv.console()
         if text:

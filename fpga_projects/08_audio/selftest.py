@@ -1,7 +1,6 @@
 # 08 Audio self-test: needs nothing connected. Checks the clocks at the pins, plays samples and receives
 # them back through the DOUT pin itself (read back at the pad), the tone generator, and the PDM path with
 # a modulated test tone through the CIC filter.
-import math
 import random
 import time
 from blocks import Bus, Audio, require

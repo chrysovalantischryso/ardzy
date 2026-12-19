@@ -5,9 +5,12 @@ an input again at the end.
 
     python pin_control_test.py [host]
 """
-import json, sys, time, urllib.parse, urllib.request
+import json, os, sys, time, urllib.parse, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import real_board  # noqa: E402
 
-HOST = sys.argv[1] if len(sys.argv) > 1 else 'ardzy.local'
+HOST = (real_board.args() or ['ardzy.local'])[0]
+real_board.confirm(HOST, bool(real_board.args()), 'it loads the pin-control design and drives pins j4[0], j4[1] and j1[1]')
 results = []
 
 

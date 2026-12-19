@@ -9,7 +9,7 @@ The web service turns it into CSV (one column per value) for the app.
 Values from the program: every "name:number" or name="text" in a line of its output (the same lines the app's
 Plotter and Watch understand; Ardzy.watch() / ardzy.watch() print them).
 """
-import json, os, re, shutil, subprocess, sys, threading, time
+import collections, json, os, re, shutil, subprocess, sys, threading, time
 
 LOG_DIR = '/var/lib/ardzy/logs'
 STATUS = '/run/ardzy-logger.json'
@@ -25,6 +25,16 @@ def safe_name(n):
     return n or time.strftime('log_%Y%m%d_%H%M%S')
 
 
+def _time_of(line):
+    """The "t" of one log line, or None for a line that is cut off or damaged (the power went off while it was
+    written) or has no time."""
+    try:
+        t = json.loads(line).get('t')
+    except (ValueError, AttributeError):
+        return None
+    return t if isinstance(t, (int, float)) else None
+
+
 def logs():
     os.makedirs(LOG_DIR, exist_ok=True)
     out = []
@@ -32,19 +42,25 @@ def logs():
         if not f.endswith('.jsonl'):
             continue
         p = os.path.join(LOG_DIR, f)
-        st = os.stat(p)
-        first = last = None
-        n = 0
-        with open(p, 'rb') as fh:
-            for line in fh:
-                n += 1
-                if first is None:
-                    first = line
-                last = line
-        t0 = json.loads(first)['t'] if first else None
-        t1 = json.loads(last)['t'] if last else None
-        out.append({'name': f[:-6], 'size_kb': round(st.st_size / 1024, 1), 'rows': n, 'start': t0, 'end': t1,
-                    'modified': st.st_mtime})
+        try:
+            st = os.stat(p)
+            t0 = t1 = None
+            tail = collections.deque(maxlen=5)     # the last lines: the very last one may be cut off
+            n = 0
+            with open(p, 'rb') as fh:
+                for line in fh:
+                    n += 1
+                    if t0 is None and n <= 5:
+                        t0 = _time_of(line)
+                    tail.append(line)
+            for line in reversed(tail):
+                t1 = _time_of(line)
+                if t1 is not None:
+                    break
+        except OSError:                            # (unreadable: listed, so it can still be deleted)
+            st, n, t0, t1 = None, 0, None, None
+        out.append({'name': f[:-6], 'size_kb': round(st.st_size / 1024, 1) if st else 0, 'rows': n, 'start': t0,
+                    'end': t1, 'modified': st.st_mtime if st else 0})
     return out
 
 
@@ -69,6 +85,8 @@ def to_csv(name):
                 r = json.loads(line)
             except ValueError:
                 continue
+            if not isinstance(r, dict) or not isinstance(r.get('t'), (int, float)):
+                continue                         # (a damaged line)
             rows.append(r)
             for k in r:
                 if k != 't' and k not in cols:
@@ -140,6 +158,12 @@ class Program:
             return {'prog.' + k: v for k, v in self.values.items()}
 
 
+def ends_with_newline(path):
+    with open(path, 'rb') as fh:
+        fh.seek(-1, os.SEEK_END)
+        return fh.read(1) == b'\n'
+
+
 def run(cfg_path):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import hwapi
@@ -149,6 +173,8 @@ def run(cfg_path):
     end = t_start + cfg['hours'] * 3600 if cfg['hours'] else None
     why = 'stopped'
     with open(cfg['file'], 'a', buffering=1) as out:
+        if out.tell() and not ends_with_newline(cfg['file']):
+            out.write('\n')                      # a log that was cut off: its last line stays alone (and is skipped)
         nxt = time.time()
         while True:
             row = {'t': round(time.time(), 2)}

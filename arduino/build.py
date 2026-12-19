@@ -73,7 +73,7 @@ def blank(text):
 def prototypes(code):
     """[(position of the first function, list of prototypes)] for top-level functions."""
     clean = blank(code)
-    depth, top = 0, []
+    depth = 0
     level = []
     for ch in clean:                         # brace depth at every position
         level.append(depth)

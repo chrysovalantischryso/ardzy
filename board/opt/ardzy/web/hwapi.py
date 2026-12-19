@@ -7,7 +7,7 @@ Safety    : pins used by NAND / Ethernet / SD / UART can not be changed; FPGA re
             touched while the ardzy_io design is loaded (an empty FPGA address would freeze the bus);
             board-ID straps are never driven; the NAND is mounted read-only by the kernel.
 """
-import glob, json, mmap, os, re, struct, subprocess, sys, threading, time
+import glob, json, mmap, os, re, subprocess, sys, threading, time
 sys.path.insert(0, '/usr/lib/python3/dist-packages')
 import ardzy_board  # noqa: E402
 
@@ -82,6 +82,13 @@ MIO_FUNC.update({15: ('LED D2 (green, active low)', 'led'), 37: ('Status LED red
                  52: ('Ethernet MDC', 'eth'), 53: ('Ethernet MDIO', 'eth')})
 MIO_OUT_OK = {15, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39}   # free outputs (28/29 = I2C1, rest in use)
 MIO_IN_OK = {30, 31, 32, 33, 34, 35, 36, 47, 51}
+IS_S9 = ardzy_board.board_id() == 's9'
+if not IS_S9:
+    # The table above is the S9's wiring. Another board uses its MIO pins in its own way (the EBAZ4205's button S3
+    # is MIO 32, a free output on the S9): show only what its profile names, and change none of them from here.
+    MIO_FUNC = {b['mio']: ('Button %s' % n.upper(), 'button')
+                for n, b in (ardzy_board.profile().get('buttons') or {}).items() if 'mio' in b}
+    MIO_OUT_OK, MIO_IN_OK = set(), set()
 IO_TYPE = {1: 'LVCMOS18', 2: 'LVCMOS25', 3: 'LVCMOS33', 4: 'HSTL'}
 PS_VERSION = {0: '1.0', 1: '2.0', 2: '3.0', 3: '3.1'}
 RESET_BITS = [(22, 'power-on'), (21, 'external reset (SRST)'), (20, 'debug'), (19, 'software (Linux reboot)'),
@@ -259,12 +266,15 @@ def hw():
     rel = dict(l.split('=', 1) for l in read('/etc/ardzy-release').splitlines() if '=' in l)
     cpuinfo = read('/proc/cpuinfo')
     return {
-        'board': 'Antminer S9 control board (XC7010 V1.01)', 'chip': 'XC7Z010-1CLG400', 'image': rel,
+        'board': 'Antminer S9 control board (XC7010 V1.01)' if IS_S9 else
+        ardzy_board.profile().get('long_name') or ardzy_board.profile().get('name', ardzy_board.board_id()),
+        'chip': 'XC7Z010-1CLG400', 'image': rel,
         'kernel': os.uname().release, 'os': next((l.split('=', 1)[1].strip().strip('"') for l in
                                                   read('/etc/os-release').splitlines() if l.startswith('PRETTY_NAME=')), ''),
         'cpu': {'cores': cpuinfo.count('processor\t:'), 'model': 'ARM Cortex-A9 (ARMv7, NEON, VFPv3)',
                 'bogomips': (re.findall(r'BogoMIPS\s*:\s*([\d.]+)', cpuinfo) or ['?'])[0], 'freq': cpufreq()},
-        'memory': dict(meminfo(), physical_mb=512, type='DDR3, 32 bit (2 x 16-bit chips)'),
+        'memory': dict(meminfo(), physical_mb=512 if IS_S9 else ardzy_board.profile().get('ram_mb'),
+                       type='DDR3, 32 bit (2 x 16-bit chips)' if IS_S9 else 'DDR3'),
         'boot': boot_info(), 'clocks': clocks(), 'storage': storage(), 'net': net(), 'nand': nand_info(),
         'watchdog': {'device': '/dev/watchdog0',
                      'timeout_s': read('/sys/class/watchdog/watchdog0/timeout') or
@@ -291,7 +301,7 @@ def mio():
         p = {'pin': n, 'func': MIO_FUNC.get(n, ('', ''))[0], 'group': MIO_FUNC.get(n, ('', ''))[1],
              'mux': 'GPIO' if sel == 0 else 'peripheral', 'io': IO_TYPE.get(f(v, 11, 9), '?'),
              'pullup': bool(v >> 12 & 1), 'tristate': bool(v & 1), 'raw': '0x%04x' % v,
-             'bank': '500 (3.3 V)' if n < 16 else '501 (2.5 V)',
+             'bank': ('500 (3.3 V)' if n < 16 else '501 (2.5 V)') if IS_S9 else ('500' if n < 16 else '501'),
              'can_out': n in MIO_OUT_OK, 'can_in': n in MIO_IN_OK}
         if g and sel == 0:
             dirm = g.rd(0x204 + 0x40 * bank) >> bit & 1
@@ -304,6 +314,9 @@ def mio():
 def mio_set(pin, mode):
     """mode: 'in', '0' or '1'. Only free pins (EN3-EN9, status LEDs, D2, buzzer, buttons as inputs)."""
     pin = int(pin)
+    if not IS_S9:
+        raise ValueError('MIO pins can be changed here only on the Antminer S9 (this board: %s)'
+                         % ardzy_board.profile().get('name', ardzy_board.board_id()))
     if mode in ('0', '1') and pin not in MIO_OUT_OK:
         raise ValueError('MIO%d can not be an output (in use or not free)' % pin)
     if mode == 'in' and pin not in MIO_IN_OK and pin not in MIO_OUT_OK:
@@ -334,7 +347,8 @@ def nand_info():
             d = m
             break
     chip = {'part': 'Micron MT29F2G08AACWP', 'size_mb': 256, 'bus': '8 bit', 'type': 'SLC',
-            'page': 2048, 'oob': 64, 'block_kb': 128}
+            'page': 2048, 'oob': 64, 'block_kb': 128} if IS_S9 else \
+        {'part': '?', 'size_mb': ardzy_board.profile().get('nand_mb', '?')}
     if not d:
         return {'enabled': False, 'chip': chip,
                 'note': 'NAND driver not enabled in this image (needs the newer kernel/device tree)'}

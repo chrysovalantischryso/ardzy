@@ -334,12 +334,12 @@ The board's web page and API have no password: use it only on your own network.<
 
 <h2 id="start">13. First start, step by step</h2>
 <div class="box ok"><b>The file to flash</b>
-<code>2_Ardzy\out\release\Ardzy-0.2-sdcard.img.xz</code> (compressed; the first one, 0.1, is <code>out\Ardzy-0.1-sdcard.img.xz</code>). The Ardzy app's <b>SD card</b> button writes it and checks the card
+<code>2_Ardzy\out\release\Ardzy-0.3.1-sdcard.img.xz</code> (compressed; the first one, 0.1, is <code>out\Ardzy-0.1-sdcard.img.xz</code>). The Ardzy app's <b>SD card</b> button writes it and checks the card
 (see <a href="05_Ardzy_0.2.html#sd">Ardzy 0.2, Writing an SD card</a>); balenaEtcher and Rufus flash it directly too, no need to unpack.
 Next to it: <code>HOW_TO_FLASH.txt</code> and <code>SHA256SUMS.txt</code> (to check the file). The same image unpacked is <code>2_Ardzy\out\ardzy_debian13.img</code>.
 Note: for SD cards the right format is a disk image (<code>.img</code>), not an <code>.iso</code> (that is for CDs/DVDs and PC installers).</div>
 <ol class="steps">
-  <li>Write <code>Ardzy-0.2-sdcard.img.xz</code> to a spare microSD card (4 GB or more) with the app's SD card button or balenaEtcher. Keep your current card as a backup.</li>
+  <li>Write <code>Ardzy-0.3.1-sdcard.img.xz</code> to a spare microSD card (4 GB or more) with the app's SD card button or balenaEtcher. Keep your current card as a backup.</li>
   <li>Boot jumpers on SD (JP2 and JP4 on). Ethernet cable to the PC or router. Power on.</li>
   <li>Wait about 2 minutes (the first start makes SSH keys and enlarges the partition).</li>
   <li>Open <b>Ardzy</b> (the shortcut). It should find <b>ardzy</b> by itself. Otherwise click Scan.</li>
@@ -369,8 +369,8 @@ Note: for SD cards the right format is a disk image (<code>.img</code>), not an 
 03_build_kernel.sh   zImage + system.dtb
 04_build_rootfs.sh   Debian 13 + Ardzy tools     (SKIP_DEBOOTSTRAP=1 to redo only the setup)
 05_make_image.sh     out\ardzy_debian13.img
-06_release.sh        out\release\Ardzy-0.2-sdcard.img.xz + checksums + flash instructions
-07_update_bundle.sh  out\release\Ardzy-0.2-update.tar.gz (update for boards already running Ardzy)
+06_release.sh        out\release\Ardzy-0.3.1-sdcard.img.xz + checksums + flash instructions
+07_update_bundle.sh  out\release\Ardzy-0.3.1-update.tar.gz (update for boards already running Ardzy)
 test_qemu.sh uboot   boot test in the emulator
 test_os2_qemu.sh     OS 0.2 test in the emulator: settings, swap, update, automatic return
                      (needs the emulator U-Boot from test_uboot_for_qemu.sh)</code></pre>
@@ -382,7 +382,7 @@ test_os2_qemu.sh     OS 0.2 test in the emulator: settings, swap, update, automa
   1_Clean_Linux\             project 1 (Debian 12, old boot files)
   2_Ardzy\
     README.md                short text guide
-    out\release\             THE FILE TO FLASH: Ardzy-0.2-sdcard.img.xz (+ HOW_TO_FLASH.txt, SHA256SUMS.txt, update bundle)
+    out\release\             THE FILE TO FLASH: Ardzy-0.3.1-sdcard.img.xz (+ HOW_TO_FLASH.txt, SHA256SUMS.txt, update bundle)
     out\ardzy_debian13.img   the same image, unpacked
     pc_app\                  the Ardzy app (ardzy_app.py, ui\, templates\, dist\Ardzy\Ardzy.exe)
     projects\                your projects (blink, leds_python, leds.xdc)

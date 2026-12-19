@@ -6,7 +6,7 @@ Loads two networks into the simulated engine (random weights with large biases, 
 from nn_model.py) and checks every result, every score and every hidden value against nn_reference()
 in blocks.py: the hardware must give exactly the same integers.
 """
-import os, random, subprocess, sys
+import os, subprocess, sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))

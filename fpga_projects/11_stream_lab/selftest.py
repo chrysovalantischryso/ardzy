@@ -1,6 +1,5 @@
 # 11 Stream lab self-test: CRC-32 of random frames against zlib, the full-speed stream with and without
 # back pressure, and the arbiter keeping frames whole and taking turns.
-import os
 import random
 import time
 import zlib

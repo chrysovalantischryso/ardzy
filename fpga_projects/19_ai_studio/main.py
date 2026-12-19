@@ -1,6 +1,6 @@
 # 19 AI Studio: three big neural networks in the board's DDR memory, run by the FPGA's DDR engine. Serves the
 # Ardzy app's AI page (port 8080): Read (the digit reader), Write (the text model), Draw (the digit drawer).
-import base64, importlib, json, math, os, socket, threading, time
+import base64, importlib, json, os, socket, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 from blocks import Bus, MLPDDR, DDRStore, require, mlp_reference, digit_preprocess, digit_text
