@@ -9,7 +9,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from blocks import MLP, mlp_reference, mlp_pad      # noqa: E402
+from blocks import MLP, mlp_reference      # noqa: E402
 
 TB = r'''`timescale 1ns / 1ps
 module tb;

@@ -900,7 +900,6 @@ endmodule
 ''',
 'main.py': r'''# Lesson 10: your own instrument. Python sets the oscillator, reads it and prints for the Plotter.
 # Open the bottom panel's Plotter tab: lines like  wave:123  are drawn as a graph.
-import math
 import time
 from ardzy import MMIO
 ''' + CHECK_PY + r'''

@@ -135,3 +135,4 @@ check('PSK31 reversals pass through zero strength', widths[0] < modes.width_for(
       'widths %d .. %d' % (widths[0], widths[-1]))
 
 print('RESULT: %d of %d ok' % (sum(results), len(results)))
+sys.exit(0 if results and all(results) else 1)
