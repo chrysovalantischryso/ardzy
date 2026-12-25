@@ -51,6 +51,7 @@ jobs:
           exit /b 0
 
       - name: Make the Setup and the zip
+        id: pack
         shell: bash
         run: |
           python pc_app/installer/make_installer.py
@@ -75,12 +76,12 @@ jobs:
           python .github/setup/test_packed_app.py pc_app/dist/Ardzy "$RUNNER_TEMP/screen.png"
 
       - name: Test the Setup
-        if: always()
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         shell: bash
         run: python pc_app/installer/test_installer.py
 
       - name: Install over Ardzy 0.3.1
-        if: always()
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         shell: bash
         run: python .github/setup/test_upgrade.py "$RUNNER_TEMP/Ardzy-0.3.1-BETA-Setup.exe" pc_app/dist/Ardzy-*-Setup.exe
 
