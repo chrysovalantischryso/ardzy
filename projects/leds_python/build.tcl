@@ -5,7 +5,7 @@ set here [file normalize [file dirname [info script]]]
 set out  [file normalize "$here/../_build/leds_python"]
 file delete -force $out
 create_project leds_python $out -part $part -force
-add_files -fileset constrs_1 "$here/../leds.xdc"
+add_files -fileset constrs_1 "$here/leds.xdc"
 
 create_bd_design sys
 create_bd_cell -type ip -vlnv xilinx.com:ip:processing_system7:5.5 ps7

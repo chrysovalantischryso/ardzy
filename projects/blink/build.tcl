@@ -7,7 +7,7 @@ file delete -force $out
 create_project blink $out -part $part -force
 
 add_files "$here/blink.v"
-add_files -fileset constrs_1 "$here/../leds.xdc"
+add_files -fileset constrs_1 "$here/leds.xdc"
 update_compile_order -fileset sources_1
 
 create_bd_design sys

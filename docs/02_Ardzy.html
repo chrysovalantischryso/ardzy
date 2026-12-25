@@ -250,7 +250,7 @@ At start it reconnects to the last board, or finds the board by itself.</p>
   <li><b>Block design:</b> add a <b>ZYNQ7 Processing System</b> block. No board preset is needed: DDR and pin settings in Vivado are ignored, the SD card's boot loader already set them.</li>
   <li><b>Clock:</b> use <code>FCLK_CLK0</code> (100 MHz). Need another frequency? Add a Clocking Wizard after it.</li>
   <li><b>Registers:</b> enable <code>M_AXI_GP0</code>, connect your AXI blocks, read their addresses in the <b>Address Editor</b> (they start at <code>0x4000_0000</code>).</li>
-  <li><b>Pins:</b> copy lines from <code>projects\leds.xdc</code> or the pin table in the <a href="00_Hardware_Antminer_S9.html#connectors">hardware guide</a>. Always <code>IOSTANDARD LVCMOS33</code>.</li>
+  <li><b>Pins:</b> copy lines from <code>projects\blink\leds.xdc</code> or the pin table in the <a href="00_Hardware_Antminer_S9.html#connectors">hardware guide</a>. Always <code>IOSTANDARD LVCMOS33</code>.</li>
   <li><b>Generate Bitstream</b>, then Upload in Ardzy: it finds the newest <code>.bit</code> in the project folder by itself.</li>
 </ol>
 <div class="box info"><b>Tip</b> Put the Vivado project <i>inside</i> the Ardzy project folder. Then you never have to copy <code>.bit</code> files by hand.</div>
@@ -385,7 +385,7 @@ test_os2_qemu.sh     OS 0.2 test in the emulator: settings, swap, update, automa
     out\release\             THE FILE TO FLASH: Ardzy-0.3.1-sdcard.img.xz (+ HOW_TO_FLASH.txt, SHA256SUMS.txt, update bundle)
     out\ardzy_debian13.img   the same image, unpacked
     pc_app\                  the Ardzy app (ardzy_app.py, ui\, templates\, dist\Ardzy\Ardzy.exe)
-    projects\                your projects (blink, leds_python, leds.xdc)
+    projects\                your projects (blink, leds_python, ...)
     board\                   files installed on the board (ardzy command, ardzy.py, web page, services)
     kernel\                  device tree + kernel options
     uboot\                   DDR/clock tables for the first boot stage
