@@ -158,6 +158,7 @@ cat > $WORK/ardzy.txt <<'EOF'
 # (the SD card's boot partition). Applied at the next boot, or at once from the app.
 #   hostname  board name: <hostname>.local          network  auto | static | linklocal
 #   password  new root password (erased once used)   address/gateway/dns  for network = static
+#             (everything after the = is the password, a # too)
 #   timezone  for example Europe/Athens or UTC       ssh      on | off
 #   at_boot   pin-control | none | <project name>
 hostname  = ardzy

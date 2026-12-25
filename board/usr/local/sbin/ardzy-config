@@ -30,6 +30,7 @@ HEADER = '''# Ardzy board settings. The Ardzy app writes this file; you can also
 # (the SD card's boot partition). Applied at the next boot, or at once from the app.
 #   hostname  board name: <hostname>.local          network  auto | static | linklocal
 #   password  new root password (erased once used)   address/gateway/dns  for network = static
+#             (everything after the = is the password, a # too)
 #   timezone  for example Europe/Athens or UTC       ssh      on | off
 #   at_boot   pin-control | none | <project name>
 '''
@@ -69,12 +70,10 @@ def read_conf():
     vals = dict(DEFAULTS)
     try:
         for line in open(CONF, encoding='utf-8', errors='replace'):
-            line = line.split('#', 1)[0].strip()
-            if '=' in line:
-                k, v = line.split('=', 1)
-                k = k.strip().lower()
-                if k in DEFAULTS:
-                    vals[k] = v.strip()
+            k, eq, v = line.partition('=')
+            k = k.strip().lower()
+            if eq and k in DEFAULTS:             # (a comment line has its # in k)
+                vals[k] = (v if k == 'password' else v.split('#', 1)[0]).strip()     # (a # can be part of a password)
     except OSError:
         pass
     return vals
@@ -121,6 +120,8 @@ def problem(k, v):
     ardzy.txt or in the network file (another setting), so control characters are never accepted."""
     if CONTROL.search(v):
         return 'no line breaks or other control characters'
+    if k == 'password' and v != v.strip():
+        return 'no spaces at the start or the end'
     if k == 'hostname' and not valid_hostname(v.lower()):
         return 'letters, digits and -, up to 32'
     if k == 'network' and v.lower() not in ('auto', 'static', 'linklocal'):
@@ -302,7 +303,7 @@ def main():
             k = k.strip().lower()
             if k not in DEFAULTS:
                 sys.exit('unknown setting ' + k)
-            val = val.strip()
+            val = val if k == 'password' else val.strip()
             why = problem(k, val)
             if why:                              # (before anything is written)
                 sys.exit('%s: %s' % (k, why))

@@ -87,7 +87,7 @@ async function sdGo(e) {
   if (ib !== SD.board && !confirm(TF('This image looks made for the {0}, not the {1}. A card for another board does not start. Write it anyway?',
     (SD.boards.find(b => b.id === ib) || {}).name || ib, (SD.boards.find(b => b.id === SD.board) || {}).name || SD.board))) return;
   const settings = {};
-  document.querySelectorAll('[data-sd]').forEach(el => settings[el.dataset.sd] = el.value.trim());
+  document.querySelectorAll('[data-sd]').forEach(el => settings[el.dataset.sd] = el.type === 'password' ? el.value : el.value.trim());
   if (!/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(settings.hostname)) return alert('Board name: small letters, digits and -');
   if (settings.network === 'static' && !/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(settings.address)) return alert('Fixed address like 192.168.1.50/24');
   const checked = id => [...$(id).querySelectorAll('input:checked')].map(c => c.value);
