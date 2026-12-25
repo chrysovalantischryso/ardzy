@@ -14,7 +14,7 @@ import ardzy_board  # noqa: E402
 STATE = '/var/lib/ardzy'
 HERE = os.path.dirname(os.path.abspath(__file__))
 SLCR, GPIO_BASE, IO_GPIO, IO_FAN = 0xF8000000, 0xE000A000, 0x41200000, 0x43C00000
-_lock = threading.Lock()
+_lock = threading.RLock()          # (again from the same thread: the I2C tools set a pin's function while they hold it)
 
 
 def read(p, default=''):

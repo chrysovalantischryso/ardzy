@@ -112,10 +112,11 @@ def install_debs():
     debs = sorted(p for p in os.listdir(os.path.join(WORK, 'debs')) if p.endswith('.deb')) \
         if os.path.isdir(os.path.join(WORK, 'debs')) else []
     if not debs:
-        return
+        return True
     r = subprocess.run(['dpkg', '-i', '--force-confold'] + [os.path.join(WORK, 'debs', d) for d in debs],
                        capture_output=True, text=True, env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
     log('packages: %d installed%s' % (len(debs), '' if r.returncode == 0 else ' (with problems: %s)' % r.stderr.strip()[-300:]))
+    return r.returncode == 0
 
 
 def install_rootfs():
@@ -159,7 +160,7 @@ def main():
         return
     reboot = install_boot()
     install_modules()
-    install_debs()
+    debs_ok = install_debs()
     install_rootfs()
     subprocess.run(['systemctl', 'daemon-reload'])
     for svc in man.get('enable', []):
@@ -170,8 +171,9 @@ def main():
     shutil.rmtree(WORK, ignore_errors=True)
     os.sync()
     reboot = reboot or man.get('reboot', False)
-    log('update done in %.0f s.%s' % (time.time() - t0, ' RESTART the board to finish (the app can do it).' if reboot
-                                       else ' No restart needed.'))
+    log('update done%s in %.0f s.%s' % ('' if debs_ok else ' with problems (packages, see above)', time.time() - t0,
+                                        ' RESTART the board to finish (the app can do it).' if reboot
+                                        else ' No restart needed.'))
     if man.get('restart_web', True):
         if '--no-web-restart' in sys.argv:
             log('RESTART_WEB=1')
@@ -179,6 +181,8 @@ def main():
             subprocess.Popen(['systemd-run', '--quiet', '--on-active=2', 'systemctl', 'restart', 'ardzy-web'],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     log('REBOOT_NEEDED=%d' % (1 if reboot else 0))
+    if not debs_ok:
+        sys.exit(3)                              # (the app must not say "installed")
 
 
 if __name__ == '__main__':
