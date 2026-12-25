@@ -34,6 +34,47 @@ def available():
     return tools_dir() is not None
 
 
+def plain_path(p):
+    """The path in plain English letters for the tools (Windows' 8.3 short name), when it has other letters and
+    Windows has a short name for it: Yosys can not start from C:\\Users\\<a Greek name> on an English Windows."""
+    if os.name != 'nt' or p.isascii():
+        return p
+    import ctypes
+    buf = ctypes.create_unicode_buffer(32768)
+    if ctypes.windll.kernel32.GetShortPathNameW(p, buf, len(buf)) and buf.value.isascii():
+        return buf.value
+    return p
+
+
+CHIPDB = 'chipdb-xc7z010.bin'
+
+
+def prepare_nextpnr(tdir, work, top, freq_mhz):
+    """Two things nextpnr 0.11.1 gets wrong on a Windows that is not in English, settled before it starts:
+    - it does not find its share folder when the path has other letters (C:\\Users\\<a Russian name>): the chip
+      database goes into the work folder and is named on the command line (--chipdb), so it never looks for it;
+    - where numbers have a decimal comma it writes its own settings as "0,1" and then can not read them back
+      ("bad lexical cast"): the design file carries them, written with a point."""
+    src, dst = os.path.join(tdir, 'share', 'himbaechel', 'xilinx', CHIPDB), os.path.join(work, CHIPDB)
+    try:
+        os.link(src, dst)                        # (no copy of the 20 MB when both are on the same drive)
+    except OSError:
+        shutil.copyfile(src, dst)
+    path = os.path.join(work, 'design.json')
+    with open(path, encoding='utf-8') as f:
+        design = json.load(f)
+    design['modules'][top].setdefault('settings', {}).update({
+        'placerHeap/alpha': '0.1', 'placerHeap/beta': '0.9', 'target_freq': '%.1f' % (freq_mhz * 1e6)})
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(design, f)
+
+
+def read_nextpnr_log(path):
+    """The log with decimal points: nextpnr writes 104,25 MHz where Windows uses a decimal comma."""
+    with open(path, encoding='utf-8', errors='replace') as f:
+        return re.sub(r'(?<!\S)(-?\d+),(\d+)(?!\S)', r'\1.\2', f.read())
+
+
 def library_files():
     d = os.path.join(HERE, 'hdl')
     return sorted(os.path.join(d, f) for f in os.listdir(d) if f.endswith(('.v', '.sv')))
@@ -278,8 +319,11 @@ def debug_signals(flat_json, top, dbg):
 
 def _run(cmd, cwd, log, prefix, keep=None):
     flags = 0x08000000 if os.name == 'nt' else 0          # CREATE_NO_WINDOW
+    env = None
+    if not cwd.isascii():                    # (Yosys makes its own temporary files, in a folder it can name)
+        env = dict(os.environ, TMP=plain_path(cwd), TEMP=plain_path(cwd))
     p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         errors='replace', creationflags=flags)
+                         errors='replace', creationflags=flags, env=env)
     tail = []
     for line in p.stdout:
         line = line.rstrip()
@@ -324,7 +368,7 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
         files.append(os.path.basename(f))
     log('FPGA build (built-in toolchain) for the %s: top "%s", %d Verilog files + Ardzy library'
         % (prof['name'], top, len(srcs)), 'head')
-    bindir = os.path.join(tdir, 'bin')
+    bindir = os.path.join(plain_path(tdir), 'bin')
     freq = float(cfg.get('clock_mhz', freq_mhz))
     yosys = os.path.join(bindir, 'yosys.exe')
 
@@ -422,17 +466,18 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
     if overridden:
         log('     set twice, the later one is used: %s' % ', '.join(overridden[:6]) + (' ...' if len(overridden) > 6 else ''), 'warn')
     log('2/3  Place and route (nextpnr) ...')
+    prepare_nextpnr(tdir, work, synth_top, freq)
     # Placement is random: when a try misses the clock speed (setup) or has hold-time problems,
     # other seeds are tried and the best result is kept.
     best = None
     for seed in (1, 2, 3, 4, 5):
         t = time.time()
         fasm = 'design_%d.fasm' % seed
-        _run([os.path.join(bindir, 'nextpnr-himbaechel.exe'), '--device', part, '--json', 'design.json',
+        _run([os.path.join(bindir, 'nextpnr-himbaechel.exe'), '--device', part, '--chipdb', CHIPDB, '--json', 'design.json',
               '-o', 'xdc=pins.xdc', '-o', 'fasm=' + fasm, '--router', 'router2', '--freq', '%g' % freq,
               '--seed', str(seed), '--timing-allow-fail', '-l', 'nextpnr.log', '--quiet'], work, log, '     ',
              keep=lambda l: l.startswith('ERROR') and 'time violation' not in l)
-        text = open(os.path.join(work, 'nextpnr.log'), errors='replace').read()
+        text = read_nextpnr_log(os.path.join(work, 'nextpnr.log'))
         # the log has a report after placement and one after routing: the later line of a clock wins
         clocks = {}
         for m in re.finditer(r"Max frequency for clock\s+'([^']+)': ([\d.]+) MHz \((PASS|FAIL) at ([\d.]+) MHz\)", text):

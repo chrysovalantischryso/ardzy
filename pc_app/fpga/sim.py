@@ -201,6 +201,8 @@ def _library(work):
 
 def run(pdir, tb, limit_ns=100000, log=print, timeout=120):
     ic = icarus()
+    if not ic.isascii():             # (Icarus can not use a folder with letters that are not in Windows' own language)
+        ic = _short(ic)
     # a new work folder for every run (the last runs of each project are removed when they are free): reusing
     # one could fail while Windows still holds the old waves file
     base = re.sub(r'\W', '_', os.path.basename(pdir))
@@ -237,6 +239,8 @@ def run(pdir, tb, limit_ns=100000, log=print, timeout=120):
         '    #(%d);\n    $display("ARDZY_SIM: the time limit (%d ns) was reached: the testbench did not call $finish before");\n'
         '    $finish;\n  end\nendmodule\n' % (int(limit_ns), int(limit_ns)))
     env = dict(os.environ, PATH=os.path.join(ic, 'bin') + os.pathsep + os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'system32'))
+    if not work.isascii():
+        env.update(TMP=_short(work), TEMP=_short(work))
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     t0 = time.time()
     cmd = [os.path.join(ic, 'bin', 'iverilog.exe'), '-B', os.path.join(ic, 'lib', 'ivl'), '-g2012', '-DARDZY_SIM', '-Wimplicit',
