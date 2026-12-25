@@ -197,8 +197,10 @@ boot and use the board with its UART console (09). Read them online at
   `pc_app\dist\Ardzy-<version>-Setup.exe` (about 72 MB). `python pc_app\installer\test_installer.py` checks it
   (install, shortcuts, Apps entry, upgrade, a running Ardzy, uninstall) in a temporary folder.
 - **Checks (CI)**: every push and pull request runs [`tests.yml`](.github/workflows/tests.yml) on Windows and Ubuntu:
-  pyflakes over the Python code, the `pc_app/tests` that need no board (board_web, serial_link, audio_chain,
-  modes_decode, radio_modes, sstv) and `node --check` on the app's JavaScript. The other tests need a real board.
+  pyflakes over the Python code, the `pc_app/tests` that need no board (the list is in that file) and `node --check`
+  on the app's JavaScript. The other tests need a real board.
+- **Before a release**: [`docs/10_Release_Test.html`](docs/10_Release_Test.html), what to try by hand on a real board, SD card
+  and Windows PC.
 
 ## License
 

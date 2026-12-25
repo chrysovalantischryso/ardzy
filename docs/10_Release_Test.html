@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ardzy: test before a release</title>
+<style>
+  :root { --text: #18211c; --muted: #5b6a62; --line: #d6ddd9; --accent: #13894a; --bg: #ffffff; --soft: #f3f5f4; --bad: #c42b2b; --warnc: #e08a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 22px 26px 110px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 36px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 0 0 4px; }
+  a { color: var(--accent); }
+  .hint { color: var(--muted); margin: 0 0 12px; }
+  .small { font-size: 13px; color: var(--muted); }
+  .warn { background: #fff4e5; border-left: 4px solid var(--warnc); padding: 10px 14px; border-radius: 6px; margin: 12px 0; }
+  code, pre, kbd { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+  .cmd { position: relative; background: #0f1512; color: #cfeedd; padding: 11px 78px 11px 14px; border-radius: 8px; overflow: auto; max-height: 420px; line-height: 1.45; margin: 6px 0; }
+  .cmd code { background: none; padding: 0; overflow-wrap: normal; }
+  .cmd .copy { position: absolute; top: 7px; right: 8px; font: 12px "Segoe UI", system-ui, sans-serif; padding: 3px 10px; background: #24332b; color: #cfeedd; border: 1px solid #3c5145; border-radius: 6px; cursor: pointer; }
+  .item { border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  .item.OK { border-left-color: var(--accent); } .item.FAIL { border-left-color: var(--bad); } .item.skipped { border-left-color: var(--muted); }
+  .item ol { margin: 4px 0 8px; padding-left: 22px; }
+  .item .n { color: var(--accent); margin-right: 4px; }
+  .see { margin: 0 0 10px; }
+  .res { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+  .res label { cursor: pointer; font-weight: 600; } .res .f { color: var(--bad); } .res .o { color: var(--accent); } .res .s { color: var(--muted); }
+  .note { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 14px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; }
+  details { margin: 0 0 10px; } summary { cursor: pointer; color: var(--accent); }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); }
+  .bar div { max-width: 860px; margin: 0 auto; padding: 10px 26px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .bar span { flex: 1 1 160px; }
+  .bar button { font: inherit; font-weight: 600; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft); cursor: pointer; }
+  .bar .main { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media print { .bar, .copy { display: none; } .cmd { max-height: none; } .item { break-inside: avoid; } }
+  @media (max-width: 720px) { .wrap { padding: 14px 14px 130px; } h1 { font-size: 22px; } .bar div { padding: 8px 14px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<p><a href="index.html" style="text-decoration:none">&larr; All documents</a> &nbsp;<span class="small">Document 10 &middot; for the release after Ardzy 0.3.1</span></p>
+<h1>Test before a release</h1>
+<p class="hint">These are the things the automatic tests can not check: a real board, a real SD card and a real Windows PC. Do the parts in any order and on different days. This page keeps your marks in this browser.</p>
+
+<h2 id="prepare">Prepare</h2>
+<div class="warn">Do not test with the files from the Releases page: they are 0.3.1 without the fixes. The new app still says 0.3.1 too. Test A1 shows which one you have.</div>
+<ol>
+  <li><b>The new app</b> (Windows, Python 3.12 and Git):
+    <pre class="cmd"><button type="button" class="copy">Copy</button><code>git clone https://github.com/chrysovalantischryso/ardzy</code></pre><pre class="cmd"><button type="button" class="copy">Copy</button><code>python -m pip install pywebview pyinstaller pyserial pyaudiowpatch numpy</code></pre>
+    Download <code>Ardzy-0.3.1-BETA-windows.zip</code> from the Releases page. Copy its folder <code>_internal\tools</code> to <code>ardzy\pc_app\tools</code>. Then, in the <code>ardzy</code> folder:
+    <pre class="cmd"><button type="button" class="copy">Copy</button><code>python pc_app\ardzy_app.py</code></pre></li>
+  <li><b>The new board files</b> (needed for C and D). If you already have <code>Ardzy-0.3.2-update.tar.gz</code>, put it in your Downloads folder and skip this step. To make it, you need WSL with Ubuntu. Make the folder <code>ardzy\out\release</code> and put <code>Ardzy-0.3.1-sdcard.img.xz</code> from the Releases page in it. Then, in the <code>ardzy</code> folder:
+    <pre class="cmd"><button type="button" class="copy">Copy</button><code>wsl -u root env ARDZY_VERSION=0.3.2 BASE=out/release/Ardzy-0.3.1-sdcard.img.xz bash scripts/07b_files_release.sh</code></pre>
+    You get <code>Ardzy-0.3.2-update.tar.gz</code> and <code>Ardzy-0.3.2-sdcard.img.xz</code> in the same folder. The app finds the files in both places.</li>
+</ol>
+
+<h2 id="a">A. Windows, no board needed</h2>
+<p class="hint">Only the PC. Start here.</p>
+<section class="item" data-id="A1" data-name="The new app is running">
+  <h3><span class="n">A1</span> The new app is running</h3>
+  <ol><li>Open <b>Settings</b>, then <b>Board and FPGA</b>.</li></ol>
+  <p class="see"><b>You should see:</b> There is a field <b>Time limit of an FPGA build</b> with 60 in it. If it is missing, this is the old app: do step 1 of "Prepare" again.</p>
+  <div class="res"><label class="o"><input type="radio" name="A1" value="OK"> OK</label><label class="f"><input type="radio" name="A1" value="FAIL"> Fail</label><label class="s"><input type="radio" name="A1" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for A1" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="A2" data-name="Build an FPGA project">
+  <h3><span class="n">A2</span> Build an FPGA project</h3>
+  <ol><li>Choose the project <code>blink</code> and press <b>Build FPGA</b>.</li></ol>
+  <p class="see"><b>You should see:</b> Output ends with <code>FPGA build done in ...</code>.</p>
+  <div class="res"><label class="o"><input type="radio" name="A2" value="OK"> OK</label><label class="f"><input type="radio" name="A2" value="FAIL"> Fail</label><label class="s"><input type="radio" name="A2" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for A2" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="A3" data-name="Stop a build">
+  <h3><span class="n">A3</span> Stop a build</h3>
+  <ol><li>Choose <code>fpga_selftest</code> and press <b>Build FPGA</b>.</li><li>Wait for <code>2/3 Place and route</code> in Output.</li><li>Press <b>Stop build</b> at the bottom of the window.</li><li>Open Task Manager, <b>Details</b>.</li></ol>
+  <p class="see"><b>You should see:</b> Output says <code>FPGA build stopped. Nothing in the project was changed.</code> Task Manager has no <code>yosys.exe</code>, <code>yosys-abc.exe</code> or <code>nextpnr-himbaechel.exe</code>.</p>
+  <div class="res"><label class="o"><input type="radio" name="A3" value="OK"> OK</label><label class="f"><input type="radio" name="A3" value="FAIL"> Fail</label><label class="s"><input type="radio" name="A3" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for A3" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="A4" data-name="Close the app during a build">
+  <h3><span class="n">A4</span> Close the app during a build</h3>
+  <ol><li>Start the same build again.</li><li>Close the Ardzy window while it runs. Look in Task Manager.</li></ol>
+  <p class="see"><b>You should see:</b> The three programs are gone after a few seconds.</p>
+  <div class="res"><label class="o"><input type="radio" name="A4" value="OK"> OK</label><label class="f"><input type="radio" name="A4" value="FAIL"> Fail</label><label class="s"><input type="radio" name="A4" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for A4" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="A5" data-name="Pictures in Blocks without internet">
+  <h3><span class="n">A5</span> Pictures in Blocks without internet</h3>
+  <ol><li>Switch the internet off and start the app again.</li><li>Open <b>Blocks</b>.</li></ol>
+  <p class="see"><b>You should see:</b> You see the zoom buttons (+ and -) and the bin at the bottom right.</p>
+  <div class="res"><label class="o"><input type="radio" name="A5" value="OK"> OK</label><label class="f"><input type="radio" name="A5" value="FAIL"> Fail</label><label class="s"><input type="radio" name="A5" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for A5" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="A6" data-name="Stop a Vivado build (only if you have Vivado)">
+  <h3><span class="n">A6</span> Stop a Vivado build (only if you have Vivado)</h3>
+  <ol><li>Settings, Board and FPGA: choose <b>Vivado (build.tcl)</b> and save.</li><li>Build <code>blink</code>, wait one minute, press <b>Stop build</b>.</li><li>Look in Task Manager, then set the tool back to <b>Built-in</b>.</li></ol>
+  <p class="see"><b>You should see:</b> No <code>vivado.exe</code> is left in Task Manager.</p>
+  <div class="res"><label class="o"><input type="radio" name="A6" value="OK"> OK</label><label class="f"><input type="radio" name="A6" value="FAIL"> Fail</label><label class="s"><input type="radio" name="A6" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for A6" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="A7" data-name="Windows in another language (issue 4)">
+  <h3><span class="n">A7</span> Windows in another language (issue 4)</h3>
+  <ol><li>On a Windows in Russian, Greek or another language, use a user name or a folder with letters of that language.</li><li>Build <code>blink</code> there.</li></ol>
+  <p class="see"><b>You should see:</b> Output ends with <code>FPGA build done in ...</code>, without <code>unable to determine share/ directory</code>. Then issue 4 can be closed.</p>
+  <div class="res"><label class="o"><input type="radio" name="A7" value="OK"> OK</label><label class="f"><input type="radio" name="A7" value="FAIL"> Fail</label><label class="s"><input type="radio" name="A7" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for A7" placeholder="note: what happened"></div>
+</section>
+<h2 id="b">B. SD card</h2>
+<p class="hint">You need a card reader and a spare microSD card. <b>Everything on the card is deleted.</b> Before you press Write card, check that the name and size are the ones of your card.</p>
+<section class="item" data-id="B1" data-name="A password with # is refused">
+  <h3><span class="n">B1</span> A password with # is refused</h3>
+  <ol><li>Press <b>SD card</b>. Choose the card image and your card. <code>Ardzy-0.3.1-sdcard.img.xz</code> from the Releases page is good: these tests are about the app. Before a release, use the new image.</li><li>New root password: <code>My#Pass1</code>. Press <b>Write card</b>.</li></ol>
+  <p class="see"><b>You should see:</b> A message says that the password for the card can not have a # in it. Nothing is written.</p>
+  <div class="res"><label class="o"><input type="radio" name="B1" value="OK"> OK</label><label class="f"><input type="radio" name="B1" value="FAIL"> Fail</label><label class="s"><input type="radio" name="B1" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for B1" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="B2" data-name="Say No to Windows">
+  <h3><span class="n">B2</span> Say No to Windows</h3>
+  <ol><li>Change the password to <code>Test1234</code> and press <b>Write card</b>.</li><li>Press <b>No</b> when Windows asks for permission.</li><li>Press <kbd>Win</kbd>+<kbd>R</kbd>, type <code>%TEMP%</code>, press Enter.</li></ol>
+  <p class="see"><b>You should see:</b> The app shows an error. The folder has no file <code>ardzy_flash_..._job.json</code>.</p>
+  <div class="res"><label class="o"><input type="radio" name="B2" value="OK"> OK</label><label class="f"><input type="radio" name="B2" value="FAIL"> Fail</label><label class="s"><input type="radio" name="B2" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for B2" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="B3" data-name="Write the card">
+  <h3><span class="n">B3</span> Write the card</h3>
+  <ol><li>Press <b>Write card</b> again and press <b>Yes</b>.</li><li>While it writes, look in <code>%TEMP%</code> again.</li></ol>
+  <p class="see"><b>You should see:</b> The card is written and checked without an error. There is no <code>ardzy_flash_..._job.json</code>.</p>
+  <div class="res"><label class="o"><input type="radio" name="B3" value="OK"> OK</label><label class="f"><input type="radio" name="B3" value="FAIL"> Fail</label><label class="s"><input type="radio" name="B3" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for B3" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="B4" data-name="Start the board from this card">
+  <h3><span class="n">B4</span> Start the board from this card</h3>
+  <ol><li>Put the card in the board and power it on. Wait about 2 minutes.</li><li>In a Windows terminal: <code>ssh root@ardzy.local</code>, password <code>Test1234</code>. (If ssh says the host key changed: <code>ssh-keygen -R ardzy.local</code>.)</li></ol>
+  <p class="see"><b>You should see:</b> You are logged in.</p>
+  <div class="res"><label class="o"><input type="radio" name="B4" value="OK"> OK</label><label class="f"><input type="radio" name="B4" value="FAIL"> Fail</label><label class="s"><input type="radio" name="B4" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for B4" placeholder="note: what happened"></div>
+</section>
+<h2 id="c">C. Board: update and password</h2>
+<p class="hint">The board starts from the card of part B, or from your own card.</p>
+<section class="item" data-id="C1" data-name="Install the update">
+  <h3><span class="n">C1</span> Install the update</h3>
+  <ol><li>Skip this if the card has the 0.3.2 image. Connect the app to the board. Open <b>System</b>, <b>Settings and update</b>.</li><li>Choose <code>Ardzy-0.3.2-update.tar.gz</code> and press <b>Install update</b>.</li></ol>
+  <p class="see"><b>You should see:</b> Output says <code>Update installed.</code> The page then shows Ardzy on the board: 0.3.2.</p>
+  <div class="res"><label class="o"><input type="radio" name="C1" value="OK"> OK</label><label class="f"><input type="radio" name="C1" value="FAIL"> Fail</label><label class="s"><input type="radio" name="C1" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for C1" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="C2" data-name="A password with # on the board">
+  <h3><span class="n">C2</span> A password with # on the board</h3>
+  <ol><li>Same page, Board settings: New root password <code>My#Pass1</code>, then <b>Save and apply</b>.</li><li>Log in with <code>ssh root@ardzy.local</code> and this password.</li><li>Restart the board and log in once more.</li></ol>
+  <p class="see"><b>You should see:</b> The whole password <code>My#Pass1</code> works both times. If only <code>My</code> works, the update is not on the board.</p>
+  <div class="res"><label class="o"><input type="radio" name="C2" value="OK"> OK</label><label class="f"><input type="radio" name="C2" value="FAIL"> Fail</label><label class="s"><input type="radio" name="C2" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for C2" placeholder="note: what happened"></div>
+</section>
+<h2 id="d">D. Board: pins and programs</h2>
+<p class="hint">The board needs the 0.3.2 files (test C1). Take everything off the connectors J1 to J9 first.</p>
+<section class="item" data-id="D1" data-name="I2C tools do not lock the pins">
+  <h3><span class="n">D1</span> I2C tools do not lock the pins</h3>
+  <ol><li>Open <b>I/O</b> and press <b>Load pin-control design</b>.</li><li>Open <b>Tools</b>. In the PWM table, channel PWM7: pin <code>i2c1_scl</code>, 1000 Hz, 50 %. Press <b>Set</b>.</li><li>In the I2C box: Bus 1, press <b>Scan</b>.</li><li>Go back to <b>I/O</b> and switch LED 0 on (0) and off (In).</li></ol>
+  <p class="see"><b>You should see:</b> The scan ends after a few seconds (it finds nothing), and LED 0 still switches. With the old files everything hangs here.</p>
+  <div class="res"><label class="o"><input type="radio" name="D1" value="OK"> OK</label><label class="f"><input type="radio" name="D1" value="FAIL"> Fail</label><label class="s"><input type="radio" name="D1" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for D1" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="D2" data-name="Tones, interrupts and the sketch builder">
+  <h3><span class="n">D2</span> Tones, interrupts and the sketch builder</h3>
+  <ol><li>Switch the board off. Connect <b>one wire: J7 pin 11 to J7 pin 5</b>. Switch it on.</li><li><b>+ New</b>, name <code>HardwareCheck</code>, template <b>Arduino sketch (C++)</b>. Replace all the code with the code below.</li><li>Press <b>Upload</b> and look at the <b>Monitor</b>.</li></ol>
+  <p class="see"><b>You should see:</b> The last line is <code>RESULT: 7 of 7 ok</code>. If the first line says FAIL with (0), the wire is in the wrong place. The error <code>showResult was not declared</code> means the board has the old files.</p>
+  <details><summary>The code of HardwareCheck</summary><pre class="cmd"><button type="button" class="copy">Copy</button><code>// Ardzy hardware check: tones and interrupts.
+// Connect ONE wire: J7 pin 11 to J7 pin 5. Nothing else on J7.
+const int OUT = J7_11, IN = J7_5;
+volatile int edges = 0, onceRuns = 0, onceBack = 0;
+int good = 0, all = 0;
+
+void countEdge() { edges++; }
+void runOnce() { onceRuns++; detachInterrupt(digitalPinToInterrupt(IN)); onceBack++; }
+
+int count(unsigned long ms) {            // edges in the next ms milliseconds
+  edges = 0;
+  delay(ms);
+  return edges;
+}
+
+void result(const char *name, bool ok, int number) {
+  all++;
+  if (ok) good++;
+  Serial.print(ok ? "ok    " : "FAIL  ");
+  Serial.print(name);
+  Serial.print("  (");
+  Serial.print(number);
+  Serial.println(")");
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(IN, INPUT);
+  attachInterrupt(digitalPinToInterrupt(IN), countEdge, RISING);
+
+  tone(OUT, 200);
+  int n = count(500);
+  noTone(OUT);
+  result("the wire and tone(): about 100 pulses", n &gt; 80 &amp;&amp; n &lt; 120, n);
+
+  tone(OUT, 200, 300);
+  n = count(600);
+  result("a tone of 300 ms: about 60 pulses", n &gt; 45 &amp;&amp; n &lt; 75, n);
+
+  tone(OUT, 200, 300);
+  delay(200);
+  tone(OUT, 200, 300);
+  n = count(600);
+  result("a second tone plays its whole time: about 60 pulses", n &gt; 45 &amp;&amp; n &lt; 75, n);
+
+  tone(OUT, 200, 100);
+  noTone(OUT);
+  tone(OUT, 200);
+  delay(300);
+  n = count(200);
+  noTone(OUT);
+  result("noTone() forgets the old end: about 40 pulses", n &gt; 28 &amp;&amp; n &lt; 52, n);
+
+  detachInterrupt(digitalPinToInterrupt(IN));
+  attachInterrupt(digitalPinToInterrupt(IN), runOnce, RISING);
+  tone(OUT, 200, 200);
+  delay(400);
+  result("detachInterrupt() inside a handler: it ran 1 time", onceRuns == 1 &amp;&amp; onceBack == 1, onceRuns);
+
+  attachInterrupt(digitalPinToInterrupt(IN), countEdge, RISING);
+  tone(OUT, 200, 300);
+  n = count(600);
+  result("interrupts still work after that: about 60 pulses", n &gt; 45 &amp;&amp; n &lt; 75, n);
+
+  showText();
+  showResult();
+}
+
+void loop() { delay(1000); }
+
+// These two are used above before they are written: the app must find them by itself.
+void showText() { result("text with // inside: https://github.com", true, 1); }
+
+void showResult() {
+  Serial.print("RESULT: ");
+  Serial.print(good);
+  Serial.print(" of ");
+  Serial.print(all);
+  Serial.println(" ok");
+}</code></pre></details>
+  <div class="res"><label class="o"><input type="radio" name="D2" value="OK"> OK</label><label class="f"><input type="radio" name="D2" value="FAIL"> Fail</label><label class="s"><input type="radio" name="D2" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for D2" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="D3" data-name="The USB-UART cable remembers the password">
+  <h3><span class="n">D3</span> The USB-UART cable remembers the password</h3>
+  <ol><li>Only with a 3.3 V USB-UART adapter on J12. Press the board button (top right). Under "Or over a USB-UART cable" press <b>Password</b>, type the password of the board, then <b>Connect over cable</b>.</li><li>Close the app, open it and connect over the cable again without typing the password.</li><li>Press <kbd>Win</kbd>+<kbd>R</kbd>, open <code>%APPDATA%\Ardzy\settings.json</code> with Notepad and search for your password.</li></ol>
+  <p class="see"><b>You should see:</b> The second connection works. Your password is not in the file.</p>
+  <div class="res"><label class="o"><input type="radio" name="D3" value="OK"> OK</label><label class="f"><input type="radio" name="D3" value="FAIL"> Fail</label><label class="s"><input type="radio" name="D3" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for D3" placeholder="note: what happened"></div>
+</section>
+<h2 id="e">E. The packaged app and Setup</h2>
+<p class="hint">This is what other people will download. Close Ardzy first.</p>
+<section class="item" data-id="E1" data-name="Make the app and the Setup">
+  <h3><span class="n">E1</span> Make the app and the Setup</h3>
+  <ol><li>In the <code>ardzy</code> folder:<pre class="cmd"><button type="button" class="copy">Copy</button><code>pc_app\build_exe.bat</code></pre><pre class="cmd"><button type="button" class="copy">Copy</button><code>python pc_app\installer\make_installer.py</code></pre></li></ol>
+  <p class="see"><b>You should see:</b> The first ends with <code>OK: dist\Ardzy\Ardzy.exe</code>. The second makes <code>pc_app\dist\Ardzy-...-Setup.exe</code>.</p>
+  <div class="res"><label class="o"><input type="radio" name="E1" value="OK"> OK</label><label class="f"><input type="radio" name="E1" value="FAIL"> Fail</label><label class="s"><input type="radio" name="E1" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for E1" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="E2" data-name="Test the Setup">
+  <h3><span class="n">E2</span> Test the Setup</h3>
+  <ol><li><pre class="cmd"><button type="button" class="copy">Copy</button><code>python pc_app\installer\test_installer.py</code></pre></li></ol>
+  <p class="see"><b>You should see:</b> No line says FAIL.</p>
+  <div class="res"><label class="o"><input type="radio" name="E2" value="OK"> OK</label><label class="f"><input type="radio" name="E2" value="FAIL"> Fail</label><label class="s"><input type="radio" name="E2" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for E2" placeholder="note: what happened"></div>
+</section>
+<section class="item" data-id="E3" data-name="Install over your old Ardzy">
+  <h3><span class="n">E3</span> Install over your old Ardzy</h3>
+  <ol><li>Run the new Setup on a PC with Ardzy 0.3.1.</li><li>Start Ardzy. Do A1, A2 and A3 again in it.</li></ol>
+  <p class="see"><b>You should see:</b> Your projects are still there, and A1, A2 and A3 work.</p>
+  <div class="res"><label class="o"><input type="radio" name="E3" value="OK"> OK</label><label class="f"><input type="radio" name="E3" value="FAIL"> Fail</label><label class="s"><input type="radio" name="E3" value="skipped"> Skipped</label>
+    <input class="note" aria-label="Note for E3" placeholder="note: what happened"></div>
+</section>
+
+<h2 id="send">Send the results</h2>
+<p>Press <b>Copy results</b> below and paste the text in the chat with Claude or in a GitHub issue. For every <b>Fail</b>, add the text of the <b>Output</b> tab too. Look through it first and take out passwords.</p>
+</div>
+<div class="bar"><div><span id="sum" aria-live="polite"></span><button type="button" id="clear">Clear</button><button type="button" id="copy" class="main">Copy results</button></div></div>
+<script>
+const KEY = 'ardzy.releasetest', items = [...document.querySelectorAll('.item')];
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { }
+const of = id => state[id] || (state[id] = { r: '', note: '' });
+function show() {
+  const n = { OK: 0, FAIL: 0, skipped: 0 };
+  items.forEach(el => {
+    const s = of(el.dataset.id);
+    el.className = 'item ' + s.r;
+    el.querySelectorAll('input[type=radio]').forEach(i => i.checked = i.value === s.r);
+    const note = el.querySelector('.note'); if (note.value !== s.note) note.value = s.note;
+    if (s.r) n[s.r]++;
+  });
+  document.getElementById('sum').textContent = `${n.OK} OK, ${n.FAIL} failed, ${n.skipped} skipped, ${items.length - n.OK - n.FAIL - n.skipped} to do`;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { }
+}
+async function copy(text, button) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {                                              // (a page opened as a file may not use the clipboard)
+    const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+  const old = button.dataset.t || (button.dataset.t = button.textContent);
+  button.textContent = 'Copied'; setTimeout(() => button.textContent = old, 1500);
+}
+items.forEach(el => {
+  el.querySelectorAll('input[type=radio]').forEach(i => i.onchange = () => { of(el.dataset.id).r = i.value; show(); });
+  el.querySelector('.note').oninput = e => { of(el.dataset.id).note = e.target.value; show(); };
+});
+document.querySelectorAll('.copy').forEach(b => b.onclick = () => copy(b.parentElement.querySelector('code').textContent + '\n', b));
+document.getElementById('copy').onclick = e => copy('Ardzy release test, ' + new Date().toISOString().slice(0, 10) + '\n' + items.map(el => {
+  const s = of(el.dataset.id); return `${el.dataset.id} ${s.r || 'not done'}: ${el.dataset.name}${s.note ? ' | ' + s.note : ''}`; }).join('\n') + '\n', e.target);
+document.getElementById('clear').onclick = () => { if (confirm('Clear all marks and notes?')) { state = {}; show(); } };
+show();
+</script>
+</body>
+</html>
