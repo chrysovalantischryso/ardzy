@@ -1,4 +1,4 @@
-# Ardzy 0.3.1 BETA
+# Ardzy 0.3.1a BETA
 
 **The Antminer S9 control board, used like an Arduino.**
 
@@ -33,6 +33,32 @@ program or a Verilog design on your PC, press **Upload**, and it runs on the boa
   - **Instruments** in the FPGA: logic analyzer, PWM / signal generators, frequency meters, UART, I2C.
   - **Board, I/O, Map, System** views: every pin, the board drawn to scale, Linux processes, logs, updates.
   - **Languages**: English, Greek, Russian. **Settings**: colours, size, fonts and more.
+
+## New in 0.3.1a
+
+A new Windows app. The board's system stays 0.3.1: use the 0.3.1 SD card image and update.
+
+- **Build FPGA works on Windows in any language** (issue 4). It stopped with "unable to determine share/ directory" when
+  the folder of Ardzy had letters that are not English (a Russian or Greek user name), or when Windows writes numbers with a
+  decimal comma. One case is left: an English Windows with, for example, Russian letters in the folder. There, install
+  Ardzy in a folder with English letters only.
+- **Stop build** (status bar) ends an FPGA build at once, and a build has a time limit (Settings, Board and FPGA:
+  60 minutes at first, 0 = none). The project keeps its last good `.bit`. Both also work for Vivado builds.
+- **FM radio, more to send**: I/Q mode, pictures painted into the spectrum (they can still have small gaps), fax, APRS,
+  DTMF, PSK63 / 125 / 250, QRSS, Hell, WSPR and more SSTV modes (ready project 12). Tested on the real S9.
+- **Passwords**: writing an SD card no longer leaves the board's new password in the Windows temp folder (files that older
+  versions left are deleted). The password for the USB-UART cable is kept with Windows data protection, not as plain text.
+  A password with a `#` is refused for a new card, because the 0.3.1 image would cut it there.
+- **Versions**: going back to the oldest automatic version could leave a project half restored.
+- **Setup**: when an update of the app fails at its last step, the older app comes back.
+- **Fixes**: the console lost lines in long outputs; a simulation that prints nothing never stopped; two quick clicks could
+  start a job twice; a damaged settings file could stop the app from starting; a board update said "installed" when packages
+  failed; the Blocks icons now work without internet; other web sites can not reach the app's local engine by a changed name;
+  `blink` and `leds_python` can be built again.
+
+Not in this version, because they are in the board's files and wait for a test on the real board: the fixes for tones and
+interrupts in sketches, the I2C tools, the `#` in a card password, and the safer web service. They come with the next board
+update.
 
 ## New in 0.3.1
 
@@ -131,9 +157,9 @@ libraries. A board with 0.2 updates in a few seconds, without a restart (see [Fl
 You need: an Antminer S9 control board, a 12 V supply (6-pin PCIe plug), a microSD card (4 GB or more),
 a Windows PC, and an Ethernet cable or a 3.3 V USB-UART adapter (CP2102, CH340, FT232).
 
-1. Download from [Releases](../../releases): `Ardzy-0.3.1-BETA-Setup.exe` and `Ardzy-0.3.1-sdcard.img.xz`.
+1. Download from [Releases](../../releases): `Ardzy-0.3.1a-BETA-Setup.exe` and `Ardzy-0.3.1-sdcard.img.xz`.
 2. Start the Setup and press **Install** (it makes Start menu and Desktop shortcuts; no administrator rights).
-   Or, without installing: `Ardzy-0.3.1-BETA-windows.zip`, unzip it and start `Ardzy\Ardzy.exe`.
+   Or, without installing: `Ardzy-0.3.1a-BETA-windows.zip`, unzip it and start `Ardzy\Ardzy.exe`.
    The app is not code-signed, so the first time Windows may show "Windows protected your PC":
    click **More info**, then **Run anyway**.
 3. In Ardzy press **SD card**, choose the image and your card, Write (balenaEtcher works too).

@@ -13,7 +13,7 @@ Run:  python ardzy_app.py          (or the packaged Ardzy.exe)
 import json, os, sys, socket, struct, threading, time, shutil, secrets, re, glob, tempfile
 import http.server, socketserver, urllib.request, urllib.error, urllib.parse, py_compile, webbrowser
 
-APP_VERSION = '0.3.1'                   # the app (the board's system has its own version: ardzyweb VERSION)
+APP_VERSION = '0.3.1a'                  # the app (the board's system has its own version: ardzyweb VERSION)
 APP_STAGE = 'BETA'                      # shown next to the version everywhere
 DISCOVERY_PORT = 41414
 CHIP_IDCODE = 0x03722093        # XC7Z010

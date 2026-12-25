@@ -1,6 +1,6 @@
 # Ardzy roadmap
 
-What is planned next, and how. The newest work is listed in the README under "New in 0.3.1".
+What is planned next, and how. The newest work is listed in the README under "New in 0.3.1a".
 
 ## Next: step debugging for sketches (like the Arduino IDE 2 debugger)
 
