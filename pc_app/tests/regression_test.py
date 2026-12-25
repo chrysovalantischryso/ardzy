@@ -143,6 +143,46 @@ def test_card_settings():
     check('card settings: a normal password is fine', why({'password': 'Pa55 word'}) is None and why({}) is None)
 
 
+def test_card_job():
+    import ctypes, sdflash
+    tmp = os.path.join(BASE, 'job')
+    img, out = write(os.path.join(tmp, 'card.img'), 'image 1\n' * 1024), os.path.join(tmp, 'card.out')
+    jp, prog = os.path.join(tmp, 'ardzy_flash_1_job.json'), os.path.join(tmp, 'ardzy_flash_1.json')
+    job = json.dumps({'image': img, 'progress': prog, 'test_target': out, 'settings': {'password': 'S3cret-pw'}})
+    for name in ('ardzy_app.py', 'sdflash.py'):      # the real writer, into a plain file instead of a card
+        write(jp, job)
+        r = subprocess.run([sys.executable, os.path.join(APP, name), '--flash', jp], capture_output=True, text=True, timeout=60)
+        done = os.path.isfile(prog) and json.loads(read(prog)).get('phase') == 'done' and read(out) == read(img)
+        left = [f for f in os.listdir(tmp) if 'S3cret-pw' in read(os.path.join(tmp, f))]
+        check('card writer (%s): writes, and leaves no file with the password' % name, done and not left, (left, r.stderr[-300:]))
+        for f in (prog, out):
+            if os.path.exists(f):
+                os.remove(f)
+    windll = getattr(ctypes, 'windll', None)
+    ctypes.windll = types.SimpleNamespace(shell32=types.SimpleNamespace(ShellExecuteW=lambda *a: 5))      # (5: access denied)
+    try:
+        write(jp, job)
+        e = error(sdflash.start, jp)
+        check('card writer: administrator permission refused: no file is left', isinstance(e, RuntimeError) and not os.path.exists(jp), e)
+        ctypes.windll.shell32.ShellExecuteW = lambda *a: 42
+        write(jp, job)
+        check('card writer: started: its job is still there for it', error(sdflash.start, jp) is None and os.path.exists(jp))
+    finally:
+        if windll:
+            ctypes.windll = windll
+        else:
+            del ctypes.windll
+    write(jp, '{half')
+    check('card writer: a damaged job goes away too', error(sdflash.read_job, jp) is not None and not os.path.exists(jp))
+    old, other = write(os.path.join(tmp, 'ardzy_flash_0_job.json'), job), write(os.path.join(tmp, 'my_job.json'), '{}')
+    write(jp, job)
+    for p in (old, other):
+        os.utime(p, (time.time() - 7200,) * 2)
+    sdflash.clean_jobs(tmp)
+    check('card writer: the app cleans up old job files, nothing else', not os.path.exists(old) and os.path.exists(jp)
+          and os.path.exists(other), os.listdir(tmp))
+
+
 def test_app(a):
     # the console
     ev, seen, got = a.Events(), 0, 0
@@ -354,6 +394,7 @@ try:
     test_versions()
     test_installer()
     test_card_settings()
+    test_card_job()
     test_simulation()
     test_prototypes()
     test_projects()

@@ -2472,7 +2472,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                    'image': os.path.abspath(img), 'verify': bool(a.get('verify', True)), 'settings': a.get('settings') or {},
                    'progress': os.path.join(tempfile.gettempdir(), 'ardzy_flash_%s.json' % tag)}
             jp = os.path.join(tempfile.gettempdir(), 'ardzy_flash_%s_job.json' % tag)
-            json.dump(job, open(jp, 'w'))
+            with open(jp, 'w') as f:             # (the writer deletes it when it has read it)
+                json.dump(job, f)
             log('Writing %s to %s (%d GB, disk %d) ...' % (os.path.basename(img), disk['name'], disk['size'] >> 30, disk['number']), 'head')
             with child_safe():
                 sdflash.start(jp)
@@ -2590,8 +2591,9 @@ UNSAFE_PORTS = {1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53,
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--flash':        # the SD card writer (run as administrator)
-        sdflash.flash(json.load(open(sys.argv[2])))
+        sdflash.flash(sdflash.read_job(sys.argv[2]))
         return
+    sdflash.clean_jobs(tempfile.gettempdir())
     srv = Server(('127.0.0.1', int(os.environ.get('ARDZY_PORT') or 0)), Handler)   # (a fixed port only for tests)
     while srv.server_address[1] in UNSAFE_PORTS:       # the window (Chromium / WebView2) refuses these ports
         srv.server_close()

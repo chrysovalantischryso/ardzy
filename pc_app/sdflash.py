@@ -9,9 +9,10 @@ Safety rules (a wrong disk would lose its data):
 
     sdflash.list_disks()                 -> removable disks
     sdflash.start(job) (from the app)    -> runs "<this program> --flash job.json" elevated
-    python sdflash.py --flash job.json   -> the elevated writer (progress goes to job['progress'])
+    python sdflash.py --flash job.json   -> the elevated writer (progress goes to job['progress']); it deletes
+                                            job.json as soon as it has read it: the board's new password is in it
 """
-import hashlib, json, lzma, os, subprocess, sys, time
+import glob, hashlib, json, lzma, os, subprocess, sys, time
 
 MIN_SIZE, MAX_SIZE = 1 << 30, 256 << 30
 CHUNK = 4 << 20
@@ -84,9 +85,49 @@ def settings_text(s):
     return head + ''.join('%-9s = %s\n' % (k, str(s.get(k, '') or '').replace('\n', ' ')) for k in keys)
 
 
+# ------------------------------------------------------------------ the job file (with the board's new password)
+def delete_job(path):
+    for _ in range(10):
+        try:
+            os.remove(path)
+            return
+        except FileNotFoundError:
+            return
+        except OSError:                             # (a virus scanner looks into it: a moment later)
+            time.sleep(0.3)
+
+
+def read_job(path):
+    """The job for the writer. Its file is gone after this, also when it can not be read."""
+    try:
+        with open(path) as f:
+            return json.load(f)
+    finally:
+        delete_job(path)
+
+
+def clean_jobs(folder, older_than=3600):
+    """Delete job files that were left behind (up to Ardzy 0.3.1 all of them were), but not one that a writer
+    may still have to read."""
+    for p in glob.glob(os.path.join(glob.escape(folder), 'ardzy_flash_*_job.json')):
+        try:
+            if time.time() - os.path.getmtime(p) > older_than:
+                os.remove(p)
+        except OSError:
+            pass
+
+
 # ------------------------------------------------------------------ start the elevated writer
 def start(job_path):
     """Run the writer as administrator (Windows asks the user: UAC)."""
+    try:
+        _start(job_path)
+    except BaseException:
+        delete_job(job_path)                        # (nobody will read it)
+        raise
+
+
+def _start(job_path):
     import ctypes
     if getattr(sys, 'frozen', False):
         exe, args = sys.executable, '--flash "%s"' % job_path
@@ -253,6 +294,6 @@ def flash(job):
 
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--flash':
-        flash(json.load(open(sys.argv[2])))
+        flash(read_job(sys.argv[2]))
     elif len(sys.argv) == 2 and sys.argv[1] == '--list':
         print(json.dumps(list_disks(), indent=1))
