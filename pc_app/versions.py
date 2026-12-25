@@ -93,9 +93,9 @@ class Store:
         return cur
 
     # ---------------------------------------------------------------- actions
-    def save(self, message='', auto=False):
+    def save(self, message='', auto=False, keep=None):
         """A new version of the folder as it is now. Returns it, or None when nothing changed
-        since the newest version."""
+        since the newest version. `keep`: the id of a version that stays, however old it is."""
         vs = self.load()
         files = {}
         for rel, p in self.scan().items():
@@ -108,10 +108,12 @@ class Store:
         vs.append(v)
         if auto:                                          # only the newest automatic ones stay
             autos = [x for x in vs if x.get('auto')]
-            drop = {x['id'] for x in autos[:-KEEP_AUTO]}
+            drop = {x['id'] for x in autos[:-KEEP_AUTO]} - {keep}
             if drop:
                 vs = [x for x in vs if x['id'] not in drop]
+                self._save(vs)                            # (the list first: it never names contents that are gone)
                 self._gc(vs)
+                return v
         self._save(vs)
         return v
 
@@ -181,10 +183,12 @@ class Store:
         """Put the project back as it was in version vid (or only the file `only`).
         The folder as it is now is saved first as an automatic version, so a restore can be undone."""
         v = self.get(vid)
-        before = self.save('before going back to v%s' % vid, auto=True)
+        if only and only not in v['files']:
+            raise ValueError('%s is not in version %s' % (only, vid))
+        for rel in [only] if only else sorted(v['files']):  # all there and whole, before anything is changed
+            self._check(rel, v['files'][rel], vid)
+        before = self.save('before going back to v%s' % vid, auto=True, keep=v['id'])
         if only:
-            if only not in v['files']:
-                raise ValueError('%s is not in version %s' % (only, vid))
             self._write(only, v['files'][only])
             return {'restored': [only], 'saved_before': before and before['id']}
         cur = self.scan()
@@ -195,6 +199,14 @@ class Store:
             self._write(rel, sha)
         self._prune_empty_dirs()
         return {'restored': sorted(v['files']), 'saved_before': before and before['id']}
+
+    def _check(self, rel, sha, vid):
+        try:
+            good = hashlib.sha256(self.blob(sha)).hexdigest() == sha
+        except (OSError, zlib.error):
+            good = False
+        if not good:
+            raise ValueError('version %s can not be restored: its copy of %s is missing or damaged. Nothing was changed.' % (vid, rel))
 
     def _write(self, rel, sha):
         p = os.path.join(self.src, *rel.split('/'))
