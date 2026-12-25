@@ -46,6 +46,7 @@ import boards as board_profiles            # noqa: E402  (Antminer S9, EBAZ4205:
 import imagebuild                          # noqa: E402  (build an SD card image from source, in WSL)
 import versions                            # noqa: E402  (versions of a project: save, compare, go back)
 import ardzy_link, linkpc                  # noqa: E402  (the board over a USB-UART cable)
+import secret                              # noqa: E402  (a password that only this Windows user can read)
 from fpga import flow as fpga_flow          # noqa: E402  (built-in FPGA toolchain, no Vivado)
 from fpga import sim as fpga_sim            # noqa: E402  (Verilog simulation with Icarus)
 from fpga import ioplan as fpga_ioplan      # noqa: E402  (I/O planning: ports to pins)
@@ -180,16 +181,46 @@ DEFAULTS = {
 
 
 class Settings(dict):
+    SECRET = ('serial_password', 'serial_password_protected')       # never sent to the page
+
     def __init__(self):
         super().__init__(DEFAULTS)
+        self.lock, self.password = threading.Lock(), None
         try:
-            self.update(json.load(open(SETTINGS_FILE)))
-        except (OSError, ValueError):
-            pass
+            with open(SETTINGS_FILE, encoding='utf-8') as f:
+                d = json.load(f)
+        except (OSError, ValueError, RecursionError):
+            return
+        if not isinstance(d, dict):              # (a damaged file must not stop the app: the defaults instead)
+            return
+        self.update({k: v for k, v in d.items() if k == 'last_board' or isinstance(v, type(DEFAULTS.get(k, v)))})
+        old = self.pop('serial_password', None)  # (up to 0.3.1 it was in the file as plain text)
+        if old:
+            self.set_password(str(old))
+            try:
+                self.save()
+            except OSError:
+                pass
 
     def save(self):
-        os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
-        json.dump(self, open(SETTINGS_FILE, 'w'), indent=2)
+        with self.lock:
+            os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+            tmp = SETTINGS_FILE + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                f.write(json.dumps(self, indent=2))
+            os.replace(tmp, SETTINGS_FILE)       # (all or nothing: a crash never leaves half a file)
+
+    def public(self):
+        return {k: v for k, v in self.items() if k not in self.SECRET}
+
+    def set_password(self, pw):
+        """The board's root password for the serial link: kept for this Windows user only (where that is not
+        possible, only until the app closes)."""
+        self.password = pw
+        self['serial_password_protected'] = secret.protect(pw) or ''
+
+    def get_password(self):
+        return self.password or secret.unprotect(self.get('serial_password_protected'))
 
 
 settings = Settings()
@@ -200,17 +231,25 @@ class Events:
     """Console lines + job states for the UI (it polls /api/events?since=N)."""
 
     def __init__(self):
-        self.items, self.lock, self.busy = [], threading.Lock(), None
+        self.items, self.lock, self.busy, self.last_id = [], threading.Lock(), None, 0
 
     def add(self, kind, text='', **extra):
         with self.lock:
-            self.items.append(dict(id=len(self.items) + 1, t=time.strftime('%H:%M:%S'), kind=kind, text=text, **extra))
+            self.last_id += 1                    # (never again a number the page has already seen)
+            self.items.append(dict(id=self.last_id, t=time.strftime('%H:%M:%S'), kind=kind, text=text, **extra))
             if len(self.items) > 5000:
                 self.items = self.items[-3000:]
 
     def since(self, n):
         with self.lock:
             return [e for e in self.items if e['id'] > n]
+
+    def claim(self, name):
+        """Only one job at a time: None when `name` may start now, else the name of the running one."""
+        with self.lock:
+            if self.busy:
+                return self.busy
+            self.busy = name
 
 
 events = Events()
@@ -221,11 +260,11 @@ def log(text, kind='out'):
 
 
 def run_job(name, fn, *args):
-    if events.busy:
-        return {'ok': False, 'out': 'busy: %s is still running' % events.busy}
+    running = events.claim(name)
+    if running:
+        return {'ok': False, 'out': 'busy: %s is still running' % running}
 
     def wrap():
-        events.busy = name
         events.add('job', name, state='start')
         ok = False
         try:
@@ -235,7 +274,11 @@ def run_job(name, fn, *args):
         finally:
             events.busy = None
             events.add('job', name, state='ok' if ok else 'fail')
-    threading.Thread(target=wrap, daemon=True).start()
+    try:
+        threading.Thread(target=wrap, daemon=True).start()
+    except RuntimeError:                         # (no thread: the next job must still be able to start)
+        events.busy = None
+        raise
     return {'ok': True, 'out': name + ' started'}
 
 
@@ -340,7 +383,7 @@ def connect_serial(port, baud=921600, password=None):
     if serial_con.ser and serial_con.port == port:
         serial_con.close()                       # (the plain console window had this port)
     board.drop_link()
-    pw = password if password else settings.get('serial_password') or 'root'
+    pw = password or settings.get_password() or 'root'
     log('Connecting over %s (serial link) ...' % port, 'head')
     try:
         link, io, hello = linkpc.open_link(port, int(baud or 921600), settings.get('serial_user') or 'root', pw,
@@ -360,7 +403,7 @@ def connect_serial(port, baud=921600, password=None):
         log('The link runs, but the board web service does not answer: %s' % e, 'err')
         return {'ok': False, 'out': str(e)}
     if password:
-        settings['serial_password'] = password
+        settings.set_password(password)
     settings['last_link'] = {'serial': port, 'baud': int(baud or 921600)}
     settings.save()
     log('Connected over %s at %d baud: %s, %s, kernel %s' % (port, link.baud, board.info.get('hostname'),
@@ -803,13 +846,18 @@ def system_update(path):
         r = board.call('PUT', '/api/system/update', data=data, timeout=1800)
         if r.get('restart_web'):
             wait_web_restart(r.get('started'))
-    for line in r.get('out', '').splitlines():
+    out = r.get('out', '')
+    # (boards up to 0.3.1 answer ok also when packages failed: only the text says it)
+    ok = bool(r.get('ok')) and 'with problems' not in out
+    for line in out.splitlines():
         if not line.startswith('REBOOT_NEEDED'):
-            log('  ' + line, 'ok' if r.get('ok') else 'err')
-    RESULTS['update'] = {'ok': r.get('ok'), 'reboot': r.get('reboot'), 'time': time.time()}
-    if r.get('ok'):
+            log('  ' + line, 'err' if not r.get('ok') or 'with problems' in line else 'ok')
+    RESULTS['update'] = {'ok': ok, 'reboot': r.get('reboot'), 'time': time.time()}
+    if ok:
         log('Update installed.' + (' The board must restart to finish (Restart button).' if r.get('reboot') else ''), 'ok')
-    return r.get('ok')
+    else:
+        log('The update was NOT installed completely (see above). Try it again; if it fails again, send the Output to the author.', 'err')
+    return ok
 
 
 SIM_LAST = {}          # project -> the waves of its last simulation (for the viewer)
@@ -1888,7 +1936,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def static(self, path):
         p = os.path.normpath(os.path.join(UI_DIR, path.lstrip('/') or 'index.html'))
-        if not p.startswith(os.path.normpath(UI_DIR)) or not os.path.isfile(p):
+        if not p.startswith(os.path.normpath(UI_DIR) + os.sep) or not os.path.isfile(p):
             return self.send(404, {'ok': False})
         ctype = {'.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css',
                  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
@@ -1903,23 +1951,34 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def body(self):
         n = int(self.headers.get('Content-Length', 0) or 0)
-        return json.loads(self.rfile.read(n) or b'{}') if n else {}
+        a = json.loads(self.rfile.read(n) or b'{}') if n else {}
+        if not isinstance(a, dict):
+            raise ValueError('bad request: {"name": value, ...} expected')
+        return a
+
+    def our_address(self):
+        """Is this page asked for by the engine's own address? A website can give its own name the address
+        127.0.0.1 (DNS rebinding) and would then read the page, with the token in it."""
+        port = self.server.server_address[1]
+        return (self.headers.get('Host') or '').lower() in ('127.0.0.1:%d' % port, 'localhost:%d' % port)
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
+        if not self.our_address():
+            return self.send(403, {'ok': False, 'out': 'forbidden'})
         if not u.path.startswith('/api/'):
             return self.static(u.path)
-        self.handle_api('GET', u.path, {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()})
+        self.handle_api('GET', u.path, lambda: {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()})
 
     def do_POST(self):
-        u = urllib.parse.urlparse(self.path)
-        self.handle_api('POST', u.path, self.body())
+        self.handle_api('POST', urllib.parse.urlparse(self.path).path, self.body)
 
-    def handle_api(self, method, path, a):
-        if self.headers.get('X-Ardzy-Token') != TOKEN:      # only our own window may use the engine
+    def handle_api(self, method, path, args):
+        # only our own window may use the engine
+        if not self.our_address() or self.headers.get('X-Ardzy-Token') != TOKEN:
             return self.send(403, {'ok': False, 'out': 'forbidden'})
         try:
-            self.send(200, self.api(method, path, a))
+            self.send(200, self.api(method, path, args()))
         except urllib.error.HTTPError as e:      # the board is there and answered with an error: show its own words
             try:
                 said = json.loads(e.read() or b'{}').get('out')
@@ -1930,11 +1989,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200, {'ok': False, 'out': 'board not reachable (%s)' % getattr(e, 'reason', e), 'offline': True})
         except (socket.timeout, ConnectionError, OSError, ValueError) as e:
             self.send(200, {'ok': False, 'out': str(e), 'offline': isinstance(e, (socket.timeout, ConnectionError))})
+        except KeyError as e:
+            self.send(200, {'ok': False, 'out': 'missing: %s' % e})
+        except Exception as e:                   # (always an answer: without one the page waits or shows nothing)
+            self.send(200, {'ok': False, 'out': '%s: %s' % (type(e).__name__, e)})
 
     def api(self, method, path, a):
         q = urllib.parse.quote
         if path == '/api/app':
-            return {'version': APP_VERSION, 'stage': APP_STAGE, 'settings': settings, 'busy': events.busy,
+            return {'version': APP_VERSION, 'stage': APP_STAGE, 'settings': settings.public(), 'busy': events.busy,
                     'board': {'host': board.host, 'port': board.port, 'info': board.info},
                     'board_id': connected_board(), 'target_board': target_board(),
                     'boards': [{k: b.get(k) for k in ('id', 'name', 'long_name', 'chip', 'ram_mb', 'hardware_tested')}
@@ -2387,6 +2450,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             img = a['image']
             if not os.path.isfile(img) or not img.lower().endswith(('.img', '.img.xz')):
                 raise ValueError('choose an Ardzy image file (.img.xz)')
+            why = sdflash.settings_problem(a.get('settings') or {})
+            if why:
+                raise ValueError(why)
             tag = time.strftime('%Y%m%d_%H%M%S')
             fr = a.get('firstrun') or {}
             host = ((a.get('settings') or {}).get('hostname') or 'ardzy').strip()
@@ -2463,7 +2529,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if 'manual_hosts' in a:
                 settings['manual_hosts'] = [h.strip() for h in a['manual_hosts'] if h.strip()]
             settings.save()
-            return {'ok': True, 'settings': settings}
+            return {'ok': True, 'settings': settings.public()}
         if path == '/api/serial/ports':
             return {'ok': True, 'ports': Serial.ports(), 'open': serial_con.port if serial_con.ser else None,
                     'link': link_status(), 'last_link': settings.get('last_link'), 'speeds': list(LINK_SPEEDS)}

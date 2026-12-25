@@ -183,7 +183,7 @@ async function sysSettings() {
   else $('setInfo').textContent = 'This board has no settings file yet (Ardzy 0.1): install the update below.';
   $('setSave').onclick = async () => {
     const v = {};
-    document.querySelectorAll('#sysBody [data-k]').forEach(el => { if (el.dataset.k !== 'password' || el.value) v[el.dataset.k] = el.value.trim(); });
+    document.querySelectorAll('#sysBody [data-k]').forEach(el => { if (el.dataset.k !== 'password') v[el.dataset.k] = el.value.trim(); else if (el.value) v.password = el.value; });
     if (v.network !== (cfg.network || 'auto') && !confirm('The network setting changes: the connection drops for a moment. Go on?')) return;
     const r = await api('/api/board/config', v);
     $('setInfo').textContent = r.ok ? 'saved and applied' : r.out;

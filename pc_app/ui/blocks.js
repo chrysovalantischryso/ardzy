@@ -311,7 +311,7 @@ function bkInject() {
   fbDefine();
   BK.gen = bkGenerator();
   BK.fgen = fbGenerator();
-  BK.ws = Blockly.inject($('bkWs'), { toolbox: i18nToolbox(BK.mode === 'fpga' ? fbToolbox() : bkToolbox()), theme: bkTheme(), renderer: 'zelos', trashcan: true, sounds: false,
+  BK.ws = Blockly.inject($('bkWs'), { toolbox: i18nToolbox(BK.mode === 'fpga' ? fbToolbox() : bkToolbox()), theme: bkTheme(), renderer: 'zelos', trashcan: true, sounds: false, media: 'vendor/blockly/media/',
     zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 2, minScale: 0.4 }, grid: { spacing: 24, length: 2, colour: '#3a4a40', snap: true },
     move: { scrollbars: true, drag: true, wheel: false } });
   BK.ws.addChangeListener(e => {

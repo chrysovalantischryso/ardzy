@@ -100,6 +100,18 @@ def app_running(folder, ignore=()):
     return any(os.path.basename(p).lower() not in [i.lower() for i in ignore] for p in running_from(folder))
 
 
+def rename_patiently(a, b, seconds=15):
+    """os.rename, tried again for a while: a virus scanner looks into new files and holds their folder."""
+    t0 = time.time()
+    while True:
+        try:
+            return os.rename(a, b)
+        except OSError:
+            if time.time() - t0 > seconds:
+                raise
+            time.sleep(0.5)
+
+
 def swap_out(folder, suffix):
     """Rename the folder away (fails with RuntimeError when a file in it is in use: then nothing changed)."""
     away = folder + suffix
@@ -209,7 +221,18 @@ def install(folder, desktop=True, start_menu=True, progress=lambda f, t: None):
             else:
                 os.rmdir(folder)
         os.makedirs(os.path.dirname(folder), exist_ok=True)
-        os.rename(stage, folder)
+        try:
+            rename_patiently(stage, folder)
+        except OSError as e:
+            if old:                                                # the older version comes back
+                try:
+                    rename_patiently(old, folder)
+                except OSError:
+                    raise RuntimeError('Setup could not finish (%s). Your older Ardzy is in %s: rename that folder to %s, '
+                                       'or run Setup again.' % (e, old, os.path.basename(folder)))
+                raise RuntimeError('Setup could not finish (%s). Your older Ardzy is unchanged. A virus scanner may hold '
+                                   'the new files: try again in a minute.' % e)
+            raise
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise

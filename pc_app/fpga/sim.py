@@ -8,7 +8,7 @@ Ardzy library (fpga/hdl) is used as it is. The waves (VCD) are turned into a com
 Icarus can not work in folders with spaces, so it runs from a copy in %LOCALAPPDATA%\\Ardzy\\icarus and each
 simulation in its own work folder there (file names stay the same, so error lines point at your files).
 """
-import ctypes, glob, hashlib, os, re, shutil, subprocess, sys, time
+import ctypes, glob, hashlib, os, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = getattr(sys, '_MEIPASS', os.path.dirname(HERE))
@@ -201,6 +201,8 @@ def _library(work):
 
 def run(pdir, tb, limit_ns=100000, log=print, timeout=120):
     ic = icarus()
+    if not ic.isascii():             # (Icarus can not use a folder with letters that are not in Windows' own language)
+        ic = _short(ic)
     # a new work folder for every run (the last runs of each project are removed when they are free): reusing
     # one could fail while Windows still holds the old waves file
     base = re.sub(r'\W', '_', os.path.basename(pdir))
@@ -237,6 +239,8 @@ def run(pdir, tb, limit_ns=100000, log=print, timeout=120):
         '    #(%d);\n    $display("ARDZY_SIM: the time limit (%d ns) was reached: the testbench did not call $finish before");\n'
         '    $finish;\n  end\nendmodule\n' % (int(limit_ns), int(limit_ns)))
     env = dict(os.environ, PATH=os.path.join(ic, 'bin') + os.pathsep + os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'system32'))
+    if not work.isascii():
+        env.update(TMP=_short(work), TEMP=_short(work))
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     t0 = time.time()
     cmd = [os.path.join(ic, 'bin', 'iverilog.exe'), '-B', os.path.join(ic, 'lib', 'ivl'), '-g2012', '-DARDZY_SIM', '-Wimplicit',
@@ -253,7 +257,14 @@ def run(pdir, tb, limit_ns=100000, log=print, timeout=120):
     p = subprocess.Popen([os.path.join(ic, 'bin', 'vvp.exe'), '-M', os.path.join(ic, 'lib', 'ivl'), '-n', 'sim.vvp'], cwd=work, env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', creationflags=flags)
     n = 0
-    killed = False
+    late = threading.Event()
+
+    def stop():
+        late.set()
+        p.kill()
+    timer = threading.Timer(timeout, stop)       # (its own clock: a simulation that prints nothing ends too)
+    timer.daemon = True
+    timer.start()
     try:
         for line in p.stdout:
             line = line.rstrip()
@@ -264,12 +275,15 @@ def run(pdir, tb, limit_ns=100000, log=print, timeout=120):
                 log('  ' + line, 'warn' if line.startswith('ARDZY_SIM') else 'err' if re.search(r'\berror\b|fail', line, re.I) else 'out')
             elif n == 2001:
                 log('  (more output: only the first 2000 lines are shown)', 'warn')
-            if time.time() - t1 > timeout:
-                p.kill(); killed = True
-                log('  stopped after %d s (the simulation took too long: set a shorter time)' % timeout, 'warn')
-                break
-    finally:
         p.wait()
+    finally:
+        timer.cancel()
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+    killed = late.is_set()
+    if killed:
+        log('  stopped after %d s (the simulation took too long: set a shorter time)' % timeout, 'warn')
     vcd = os.path.join(work, dumpfile)
     return {'ok': not killed or os.path.exists(vcd), 'vcd': vcd if os.path.exists(vcd) else None, 'seconds': round(time.time() - t1, 1),
             'root': root}

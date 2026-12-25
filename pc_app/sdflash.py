@@ -66,6 +66,17 @@ def find_images(dirs):
     return sorted(imgs, key=lambda x: x['name'], reverse=True)
 
 
+def settings_problem(s):
+    """Why these settings can not go on a card, or None."""
+    pw = str(s.get('password') or '')
+    if '#' in pw:
+        return ('The password for the card can not have a # in it (images up to Ardzy 0.3.1 cut it there, and you could '
+                'not log in). Choose another one; when the board runs you can change it in System, Settings.')
+    if pw != pw.strip() or any(ord(c) < 32 for c in pw):
+        return 'The password can not start or end with a space.'
+    return None
+
+
 def settings_text(s):
     keys = ['hostname', 'password', 'network', 'address', 'gateway', 'dns', 'timezone', 'ssh', 'at_boot']
     head = ('# Ardzy board settings (written by the Ardzy app). Applied at the next boot.\n'
@@ -232,7 +243,7 @@ def flash(job):
             if not letter:
                 raise RuntimeError('written and checked, but the boot partition did not appear: '
                                    'put the card in again and edit ardzy.txt by hand')
-            with open('%s:\\ardzy.txt' % letter, 'w', newline='\n') as f:
+            with open('%s:\\ardzy.txt' % letter, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(settings_text(job['settings']))
         prog(phase='done', ok=True, text='done: %d MB written%s in %.0f s' % (
             total >> 20, ' and checked' if job.get('verify', True) else '', time.time() - t0), letter=letter, force=True)
