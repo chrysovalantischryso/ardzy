@@ -42,12 +42,12 @@
 </head>
 <body>
 <div class="wrap">
-<p><a href="index.html" style="text-decoration:none">&larr; All documents</a> &nbsp;<span class="small">Document 10 &middot; for the release after Ardzy 0.3.1</span></p>
+<p><a href="index.html" style="text-decoration:none">&larr; All documents</a> &nbsp;<span class="small">Document 10 &middot; for the releases after Ardzy 0.3.1</span></p>
 <h1>Test before a release</h1>
 <p class="hint">These are the things the automatic tests can not check: a real board, a real SD card and a real Windows PC. Do the parts in any order and on different days. This page keeps your marks in this browser.</p>
 
 <h2 id="prepare">Prepare</h2>
-<div class="warn">Do not test with the files from the Releases page: they are 0.3.1 without the fixes. The new app still says 0.3.1 too. Test A1 shows which one you have.</div>
+<div class="warn">Do not test with the files from the Releases page: they are 0.3.1 without the fixes. The app-only version 0.3.1a needs parts A, B and E. Parts C and D are for the next board update.</div>
 <ol>
   <li><b>The new app</b> (Windows, Python 3.12 and Git):
     <pre class="cmd"><button type="button" class="copy">Copy</button><code>git clone https://github.com/chrysovalantischryso/ardzy</code></pre><pre class="cmd"><button type="button" class="copy">Copy</button><code>python -m pip install pywebview pyinstaller pyserial pyaudiowpatch numpy</code></pre>
@@ -62,8 +62,8 @@
 <p class="hint">Only the PC. Start here.</p>
 <section class="item" data-id="A1" data-name="The new app is running">
   <h3><span class="n">A1</span> The new app is running</h3>
-  <ol><li>Open <b>Settings</b>, then <b>Board and FPGA</b>.</li></ol>
-  <p class="see"><b>You should see:</b> There is a field <b>Time limit of an FPGA build</b> with 60 in it. If it is missing, this is the old app: do step 1 of "Prepare" again.</p>
+  <ol><li>Look at the bottom right corner: the version.</li><li>Open <b>Settings</b>, then <b>Board and FPGA</b>.</li></ol>
+  <p class="see"><b>You should see:</b> The version is <b>Ardzy 0.3.1a BETA</b> (or newer). There is a field <b>Time limit of an FPGA build</b> with 60 in it. If it is missing, this is the old app: do step 1 of "Prepare" again.</p>
   <div class="res"><label class="o"><input type="radio" name="A1" value="OK"> OK</label><label class="f"><input type="radio" name="A1" value="FAIL"> Fail</label><label class="s"><input type="radio" name="A1" value="skipped"> Skipped</label>
     <input class="note" aria-label="Note for A1" placeholder="note: what happened"></div>
 </section>
@@ -263,7 +263,7 @@ void showResult() {
 <section class="item" data-id="E1" data-name="Make the app and the Setup">
   <h3><span class="n">E1</span> Make the app and the Setup</h3>
   <ol><li>In the <code>ardzy</code> folder:<pre class="cmd"><button type="button" class="copy">Copy</button><code>pc_app\build_exe.bat</code></pre><pre class="cmd"><button type="button" class="copy">Copy</button><code>python pc_app\installer\make_installer.py</code></pre></li></ol>
-  <p class="see"><b>You should see:</b> The first ends with <code>OK: dist\Ardzy\Ardzy.exe</code>. The second makes <code>pc_app\dist\Ardzy-...-Setup.exe</code>.</p>
+  <p class="see"><b>You should see:</b> The first ends with <code>OK: dist\Ardzy\Ardzy.exe</code>. The second makes <code>pc_app\dist\Ardzy-0.3.1a-BETA-Setup.exe</code>.</p>
   <div class="res"><label class="o"><input type="radio" name="E1" value="OK"> OK</label><label class="f"><input type="radio" name="E1" value="FAIL"> Fail</label><label class="s"><input type="radio" name="E1" value="skipped"> Skipped</label>
     <input class="note" aria-label="Note for E1" placeholder="note: what happened"></div>
 </section>

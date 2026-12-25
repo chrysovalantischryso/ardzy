@@ -80,12 +80,12 @@ what the LEDs mean, how to use the serial console (UART) with a USB-UART adapter
 </ul>
 
 <h2 id="files">2. Get the files</h2>
-<p>From the release page <a href="https://github.com/chrysovalantischryso/ardzy/releases">github.com/chrysovalantischryso/ardzy/releases</a> (version 0.3.1 BETA):</p>
+<p>From the release page <a href="https://github.com/chrysovalantischryso/ardzy/releases">github.com/chrysovalantischryso/ardzy/releases</a> (version 0.3.1a BETA; the board's files in it are 0.3.1):</p>
 <div class="tablewrap"><table>
 <tr><th>File</th><th>What it is</th><th>Do you need it?</th></tr>
-<tr><td><code>Ardzy-0.3.1-BETA-Setup.exe</code></td><td>Installs the Ardzy app on Windows (Start menu + Desktop shortcut, uninstaller in Apps)</td><td>Yes</td></tr>
+<tr><td><code>Ardzy-0.3.1a-BETA-Setup.exe</code></td><td>Installs the Ardzy app on Windows (Start menu + Desktop shortcut, uninstaller in Apps)</td><td>Yes</td></tr>
 <tr><td><code>Ardzy-0.3.1-sdcard.img.xz</code></td><td>The board's whole system for the SD card: boot loader, Linux, Debian 13, Ardzy tools</td><td>Yes</td></tr>
-<tr><td><code>Ardzy-0.3.1-BETA-windows.zip</code></td><td>The same app without installing (unzip and run Ardzy.exe)</td><td>Only instead of Setup</td></tr>
+<tr><td><code>Ardzy-0.3.1a-BETA-windows.zip</code></td><td>The same app without installing (unzip and run Ardzy.exe)</td><td>Only instead of Setup</td></tr>
 <tr><td><code>Ardzy-0.3.1-update.tar.gz</code></td><td>Update for a board that already runs Ardzy 0.3 (no re-flash). Older boards: <a href="#update">section 14</a></td><td>Only for updates</td></tr>
 <tr><td><code>SHA256SUMS.txt</code></td><td>Check numbers for the downloads</td><td>Optional</td></tr>
 </table></div>
@@ -95,7 +95,7 @@ what the LEDs mean, how to use the serial console (UART) with a USB-UART adapter
 <p>To check a download is complete, in PowerShell:</p>
 <pre>Get-FileHash .\Ardzy-0.3.1-sdcard.img.xz      <span class="c"># compare with the line in SHA256SUMS.txt</span></pre>
 
-<p>Install the app: run <code>Ardzy-0.3.1-BETA-Setup.exe</code>. It installs for your user only (no admin needed) into
+<p>Install the app: run <code>Ardzy-0.3.1a-BETA-Setup.exe</code>. It installs for your user only (no admin needed) into
 <code>%LOCALAPPDATA%\Programs\Ardzy</code>. If Windows SmartScreen says "Windows protected your PC": More info, Run anyway (the program is not signed).</p>
 
 <h2 id="flash">3. Flash the SD card</h2>
