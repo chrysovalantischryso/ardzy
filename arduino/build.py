@@ -57,8 +57,9 @@ def files_hash(paths):
 
 
 # ------------------------------------------------------------------ the sketch
-_COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/', re.S)
-_STRING = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
+# comments, raw strings, strings and characters, found together from left to right: a // inside a string is no
+# comment, and a " inside a comment starts no string
+_BLANK = re.compile(r'//[^\n]*|/\*.*?\*/|R"([^()\\\s]{0,16})\(.*?\)\1"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
 _FUNC = re.compile(r'^[ \t]*((?:[A-Za-z_][\w:<>,\*&]*[ \t\*&]+)+)([A-Za-z_]\w*)[ \t]*\(([^()]*)\)[ \t]*(?:const[ \t]*)?\{',
                    re.M)
 _NOT_TYPES = {'if', 'for', 'while', 'switch', 'return', 'else', 'do', 'case', 'new', 'delete', 'sizeof'}
@@ -66,8 +67,7 @@ _NOT_TYPES = {'if', 'for', 'while', 'switch', 'return', 'else', 'do', 'case', 'n
 
 def blank(text):
     """Comments and strings replaced by spaces (same length), so positions stay right."""
-    text = _COMMENT.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
-    return _STRING.sub(lambda m: ' ' * len(m.group(0)), text)
+    return _BLANK.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
 
 
 def prototypes(code):

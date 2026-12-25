@@ -177,33 +177,42 @@ int analogRead(pin_size_t p) {
 void analogReference(uint8_t) {}
 
 // ------------------------------------------------------------------ tone
-static pthread_mutex_t tone_mx = PTHREAD_MUTEX_INITIALIZER;
+// held while a tone starts or stops, so the end of an older tone can not cut a new one (recursive: tone_worker
+// and tone() call noTone())
+static pthread_mutex_t tone_mx = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 struct ToneStop { int pin; unsigned long until; };
 static std::vector<ToneStop> tone_stops;
 static pthread_t tone_thread;
 static bool tone_thread_on = false;
 
+struct ToneLock {
+  ToneLock() { pthread_mutex_lock(&tone_mx); }
+  ~ToneLock() { pthread_mutex_unlock(&tone_mx); }
+};
+
+static void forget_tone_stop(int p) {
+  for (size_t i = 0; i < tone_stops.size();)
+    if (tone_stops[i].pin == p) tone_stops.erase(tone_stops.begin() + i); else i++;
+}
+
 static void *tone_worker(void *) {
   for (;;) {
     usleep(1000);
-    pthread_mutex_lock(&tone_mx);
+    ToneLock l;
     unsigned long now = millis();
     for (size_t i = 0; i < tone_stops.size();)
-      if ((long)(now - tone_stops[i].until) >= 0) {
-        int p = tone_stops[i].pin;
-        tone_stops.erase(tone_stops.begin() + i);
-        pthread_mutex_unlock(&tone_mx);
-        noTone(p);
-        pthread_mutex_lock(&tone_mx);
-      } else
+      if ((long)(now - tone_stops[i].until) >= 0)
+        noTone(tone_stops[i].pin);                // (takes it out of the list)
+      else
         i++;
-    pthread_mutex_unlock(&tone_mx);
   }
   return nullptr;
 }
 
 void tone(uint8_t p, unsigned int frequency, unsigned long duration) {
   PinInfo pi = pin(p);
+  ToneLock l;
+  forget_tone_stop(p);                            // the end of the tone before this one
   if (pi.kind == PS_PIN && pi.index == 39) {      // the S9's buzzer has its own sound: just switch it
     psWrite(39, frequency > 0);
   } else if (pi.kind == FPGA_IO) {
@@ -214,15 +223,15 @@ void tone(uint8_t p, unsigned int frequency, unsigned long duration) {
   } else
     return;
   if (duration) {
-    pthread_mutex_lock(&tone_mx);
     tone_stops.push_back({p, millis() + duration});
     if (!tone_thread_on) { pthread_create(&tone_thread, nullptr, tone_worker, nullptr); tone_thread_on = true; }
-    pthread_mutex_unlock(&tone_mx);
   }
 }
 
 void noTone(uint8_t p) {
   PinInfo pi = pin(p);
+  ToneLock l;
+  forget_tone_stop(p);
   if (pi.kind == PS_PIN && pi.index == 39) { psWrite(39, false); return; }
   if (pi.kind != FPGA_IO) return;
   pwmRelease(pi.index);
@@ -264,22 +273,35 @@ uint8_t shiftIn(pin_size_t dataPin, pin_size_t clockPin, BitOrder order) {
 }
 
 // ------------------------------------------------------------------ "interrupts": a fast watcher thread
-struct Isr { int pin; voidFuncPtrParam fn; void *param; voidFuncPtr fn0; PinStatus mode; int last; };
+struct Isr { int pin; voidFuncPtrParam fn; void *param; voidFuncPtr fn0; PinStatus mode; int last; unsigned id; };
 static std::vector<Isr> isrs;
-static pthread_mutex_t isr_mx = PTHREAD_MUTEX_INITIALIZER;
+static unsigned isr_id = 0;
+// held while a handler runs; recursive, because a handler may call attachInterrupt() and detachInterrupt()
+static pthread_mutex_t isr_mx = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static pthread_t isr_thread;
 static bool isr_thread_on = false;
 static volatile bool isr_enabled = true;
 
+static Isr *isr_find(unsigned id) {
+  for (auto &i : isrs) if (i.id == id) return &i;
+  return nullptr;
+}
+
 static void *isr_worker(void *) {
+  std::vector<unsigned> ids;
   for (;;) {
     if (isr_enabled) {
       pthread_mutex_lock(&isr_mx);
-      for (auto &i : isrs) {
+      ids.clear();                 // (their numbers: a handler can change the list while we go through it)
+      for (auto &i : isrs) ids.push_back(i.id);
+      for (unsigned id : ids) {
+        Isr *live = isr_find(id);
+        if (!live) continue;       // taken away by a handler just now
+        Isr i = *live;
         int v = digitalRead(i.pin) == HIGH;
         bool fire = (i.mode == CHANGE && v != i.last) || (i.mode == RISING && v && !i.last) ||
                     (i.mode == FALLING && !v && i.last) || (i.mode == LOW && !v) || (i.mode == HIGH && v);
-        i.last = v;
+        live->last = v;
         if (fire) {
           if (i.fn) i.fn(i.param);
           else if (i.fn0) i.fn0();
@@ -293,9 +315,9 @@ static void *isr_worker(void *) {
 }
 
 static void add_isr(pin_size_t p, voidFuncPtr f0, voidFuncPtrParam f, void *param, PinStatus mode) {
-  detachInterrupt(p);
   pthread_mutex_lock(&isr_mx);
-  isrs.push_back({p, f, param, f0, mode, digitalRead(p) == HIGH});
+  detachInterrupt(p);
+  isrs.push_back({p, f, param, f0, mode, digitalRead(p) == HIGH, ++isr_id});
   if (!isr_thread_on) { pthread_create(&isr_thread, nullptr, isr_worker, nullptr); isr_thread_on = true; }
   pthread_mutex_unlock(&isr_mx);
 }
