@@ -75,8 +75,8 @@ async function pollEvents() {
         if (e.state === 'start') out('> ' + e.text, 'head', e.t);
         if (e.state === 'ok' && e.text === 'Upload') { showTab('monitor'); refreshProjects(); }
         if (e.state === 'ok' && e.text === 'Build FPGA') refreshProjects();
-        if (e.state !== 'start' && window.onJobEnd && !S.evReplay) onJobEnd(e.text, e.state);
-        if (e.text === 'Build FPGA' && e.state !== 'start' && window.BK_after) BK_after(e.state === 'ok');
+        if (!['start', 'stopped'].includes(e.state) && window.onJobEnd && !S.evReplay) onJobEnd(e.text, e.state);
+        if (e.text === 'Build FPGA' && e.state !== 'start' && window.BK_after) BK_after(e.state);
         if (e.text === 'Simulate' && e.state !== 'start') { refreshProjects(); if (window.simInfo) simInfo(); }   // (a testbench may be new)
         if (e.text === 'Simulate' && e.state === 'ok' && window.simLoad) simLoad();
         if (e.text === 'Simulate' && e.state === 'fail' && typeof CP !== 'undefined' && CP.problems.length) showTab('problems');
@@ -94,15 +94,17 @@ async function pollEvents() {
       appendLine($('out'), e.text, e.kind === 'out' ? '' : e.kind, e.t);
       markNew('output');
     }
-    setBusy(r.busy);
+    setBusy(r.busy, r.can_stop);
   } catch (e) { /* engine restarting */ }
   setTimeout(pollEvents, 400);
 }
-function setBusy(b) {
+function setBusy(b, canStop) {
   S.busy = b;
   $('stJob').textContent = b ? b + ' ...' : '';
   $('stJob').classList.toggle('busy', !!b);
   ['btnCheck', 'btnUpload', 'btnBuild'].forEach(id => $(id).disabled = !!b);
+  $('stStop').hidden = !canStop;
+  if (!canStop) $('stStop').disabled = false;
 }
 
 /* ---------- board ---------- */
@@ -517,6 +519,7 @@ function wire() {
   $('btnCheck').onclick = doCheck;
   $('btnUpload').onclick = doUpload;
   $('btnBuild').onclick = doBuild;
+  $('stStop').onclick = async () => { $('stStop').disabled = true; const r = await api('/api/build/stop', {}); if (!r.ok) out(r.out, 'err'); };
   $('btnStop').onclick = () => boardAction('stop');
   $('btnRestart').onclick = () => boardAction('restart');
   $('chkBoot').onchange = () => S.connected && S.project && boardAction('default', $('chkBoot').checked ? S.project : '');

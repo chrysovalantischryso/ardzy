@@ -45,7 +45,7 @@ jobs:
         working-directory: pc_app
         run: |
           fail=0
-          for t in board_web_test serial_link_test audio_chain_test modes_decode_test radio_modes_test sstv_test fpga_flow_test regression_test arduino_core_test; do
+          for t in board_web_test serial_link_test audio_chain_test modes_decode_test radio_modes_test sstv_test fpga_flow_test build_stop_test regression_test arduino_core_test; do
             echo "::group::$t"
             python "tests/$t.py" || { echo "::error::tests/$t.py failed"; fail=1; }
             echo "::endgroup::"

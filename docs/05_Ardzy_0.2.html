@@ -48,6 +48,7 @@
 
 <h2 id="fpga">2. FPGA without Vivado</h2>
 <p>The <b>Build FPGA</b> button now runs a toolchain that lives inside the app. Nothing else needs to be installed.</p>
+<p>A build that takes too long can be stopped: <b>Stop build</b> at the bottom of the window. The project keeps its old <code>.bit</code>. A build also has a time limit (60 minutes; Settings, Board and FPGA).</p>
 <figure><svg viewBox="0 0 900 190" role="img" aria-label="Build steps">
   <rect x="10" y="50" width="150" height="80" rx="10" class="d-box"/><text x="85" y="85" class="d-title" text-anchor="middle">Your Verilog</text><text x="85" y="106" class="d-small" text-anchor="middle">*.v + pins.xdc</text>
   <rect x="200" y="50" width="150" height="80" rx="10" class="d-pl"/><text x="275" y="85" class="d-title" text-anchor="middle">Yosys</text><text x="275" y="106" class="d-small" text-anchor="middle">synthesis: LUTs, FFs</text>

@@ -10,7 +10,7 @@ Architecture
 Run:  python ardzy_app.py          (or the packaged Ardzy.exe)
       python ardzy_app.py --browser  (open in the normal web browser instead of a window)
 """
-import json, os, sys, socket, struct, threading, time, subprocess, shutil, secrets, re, glob, tempfile
+import json, os, sys, socket, struct, threading, time, shutil, secrets, re, glob, tempfile
 import http.server, socketserver, urllib.request, urllib.error, urllib.parse, py_compile, webbrowser
 
 APP_VERSION = '0.3.1'                   # the app (the board's system has its own version: ardzyweb VERSION)
@@ -48,6 +48,7 @@ import versions                            # noqa: E402  (versions of a project:
 import ardzy_link, linkpc                  # noqa: E402  (the board over a USB-UART cable)
 import secret                              # noqa: E402  (a password that only this Windows user can read)
 from fpga import flow as fpga_flow          # noqa: E402  (built-in FPGA toolchain, no Vivado)
+from fpga.flow import runtool as fpga_run   # noqa: E402  (runs the programs of a build, and stops them)
 from fpga import sim as fpga_sim            # noqa: E402  (Verilog simulation with Icarus)
 from fpga import ioplan as fpga_ioplan      # noqa: E402  (I/O planning: ports to pins)
 from fpga import ila as fpga_ila            # noqa: E402  (the signal analyzer inside the FPGA)
@@ -177,6 +178,7 @@ DEFAULTS = {
     'last_board': '',          # {"host": ..., "port": ...} (IPv4, name, or IPv6 with zone)
     'manual_hosts': ['ardzy.local'],
     'fpga_tool': 'builtin',    # 'builtin' (Yosys + nextpnr, in the app) or 'vivado'
+    'fpga_minutes': 60,        # an FPGA build stops after this time (0: never)
 }
 
 
@@ -232,6 +234,7 @@ class Events:
 
     def __init__(self):
         self.items, self.lock, self.busy, self.last_id = [], threading.Lock(), None, 0
+        self.build = None                        # the FPGA build that runs now (fpga_run.Build): it can be stopped
 
     def add(self, kind, text='', **extra):
         with self.lock:
@@ -266,14 +269,16 @@ def run_job(name, fn, *args):
 
     def wrap():
         events.add('job', name, state='start')
-        ok = False
+        state = 'fail'
         try:
-            ok = bool(fn(*args))
+            state = 'ok' if fn(*args) else 'fail'
+        except fpga_run.Stopped:
+            state = 'stopped'
         except Exception as e:
             log('ERROR: %s' % e, 'err')
         finally:
             events.busy = None
-            events.add('job', name, state='ok' if ok else 'fail')
+            events.add('job', name, state=state)
     try:
         threading.Thread(target=wrap, daemon=True).start()
     except RuntimeError:                         # (no thread: the next job must still be able to start)
@@ -1433,8 +1438,34 @@ def load_io_design():
 
 
 def build_fpga(name):
-    """Build the FPGA design: the built-in toolchain (Yosys + nextpnr + fasm2bit, no Vivado)
-    for Verilog projects, or Vivado (build.tcl) when chosen in Settings."""
+    """Build the FPGA design. The user can stop it (stop_build), and it has a time limit (Settings)."""
+    run = events.build = fpga_run.Build(settings['fpga_minutes'])
+    try:
+        return build_design(name, run)
+    except fpga_run.Stopped:
+        log('FPGA build stopped. Nothing in the project was changed.', 'warn')
+        raise
+    except fpga_run.TimeUp as e:
+        log('FPGA build stopped: %s. Nothing in the project was changed. You can set a longer time in Settings, '
+            'Board and FPGA.' % e, 'err')
+        return False
+    finally:
+        events.build = None
+
+
+def stop_build():
+    run = events.build
+    if not run:
+        return {'ok': False, 'out': 'no FPGA build is running'}
+    if not run.stopped:
+        log('Stopping the FPGA build ...', 'warn')
+    run.stop()
+    return {'ok': True}
+
+
+def build_design(name, run):
+    """The built-in toolchain (Yosys + nextpnr + fasm2bit, no Vivado) for Verilog projects, or Vivado (build.tcl)
+    when chosen in Settings."""
     d = proj_path(name)
     has_hdl = bool(glob.glob(os.path.join(d, '*.v')) + glob.glob(os.path.join(d, '*.sv')))
     if settings.get('fpga_tool', 'builtin') == 'builtin' and has_hdl:
@@ -1443,8 +1474,10 @@ def build_fpga(name):
                 'err')
             return False
         try:
-            fpga_flow.build(d, log=lambda t, c=None: log(t, c or 'out'), out_name=name, board=target_board())
+            fpga_flow.build(d, log=lambda t, c=None: log(t, c or 'out'), out_name=name, board=target_board(), run=run)
             return True
+        except (fpga_run.Stopped, fpga_run.TimeUp):
+            raise
         except Exception as e:
             log('FPGA build FAILED: %s' % e, 'err')
             return False
@@ -1452,10 +1485,10 @@ def build_fpga(name):
         log('Vivado builds (build.tcl) are made for the Antminer S9. For the %s use the built-in toolchain '
             '(Settings, Board and FPGA): it keeps the board\'s Ethernet in every design.' % board_name(target_board()), 'err')
         return False
-    return build_vivado(name)
+    return build_vivado(name, run)
 
 
-def build_vivado(name):
+def build_vivado(name, run):
     """Run the project's build.tcl in Vivado (batch). Vivado does not like spaces in paths,
     so the project is copied to a temp folder, built there, and the .bit copied back."""
     d = proj_path(name)
@@ -1468,31 +1501,27 @@ def build_vivado(name):
         log('Vivado not found at %s (set it in Settings).' % viv, 'err')
         return False
     work = os.path.join(tempfile.gettempdir(), 'ardzy_vivado')
-    shutil.rmtree(os.path.join(work, name), ignore_errors=True)
+    fpga_flow.remove(os.path.join(work, name))
     shutil.copytree(d, os.path.join(work, name), ignore=shutil.ignore_patterns('_build', '*.bit', '.Xil'))
     for f in glob.glob(os.path.join(ws(), '*.xdc')):        # shared constraints (e.g. leds.xdc)
         shutil.copy(f, work)
     log('Building the FPGA design of %s with Vivado (takes a few minutes) ...' % name, 'head')
     t = time.time()
-    with child_safe():
-        p = subprocess.Popen(['cmd', '/c', viv, '-mode', 'batch', '-nojournal', '-nolog', '-source', 'build.tcl'],
-                             cwd=os.path.join(work, name), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, errors='replace', env=child_env(),
-                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     keep = re.compile(r'^(ERROR|CRITICAL WARNING|BUILD_|INFO: \[(Synth 8-7080|Common 17-206|Vivado 12-1352)|'
                       r'(Starting|Finished|Phase \d+ ) |Bitstream|\[.*Runs 36-.*\]|.*Errors encountered)')
-    for line in p.stdout:
-        line = line.rstrip()
+
+    def each(line):
         if keep.match(line):
             log('  ' + line, 'err' if line.startswith(('ERROR', 'CRITICAL')) else 'out')
-    p.wait()
+    code = run.run(['cmd', '/c', viv, '-mode', 'batch', '-nojournal', '-nolog', '-source', 'build.tcl'], each,
+                   around=child_safe(), cwd=os.path.join(work, name), env=child_env())
     bits = glob.glob(os.path.join(work, name, '*.bit'))
-    if p.returncode == 0 and bits:
+    if code == 0 and bits:
         for b in bits:
             shutil.copy(b, d)
         log('FPGA design built in %d s: %s' % (time.time() - t, ', '.join(os.path.basename(b) for b in bits)), 'ok')
         return True
-    log('Vivado build FAILED (exit %s). Open the project in Vivado to see the full report.' % p.returncode, 'err')
+    log('Vivado build FAILED (exit %s). Open the project in Vivado to see the full report.' % code, 'err')
     return False
 
 
@@ -2004,7 +2033,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                for b in board_profiles.all_boards()],
                     'templates': sorted(os.listdir(TEMPLATES_DIR)) if os.path.isdir(TEMPLATES_DIR) else []}
         if path == '/api/events':
-            return {'events': events.since(int(a.get('since', 0))), 'busy': events.busy}
+            return {'events': events.since(int(a.get('since', 0))), 'busy': events.busy, 'can_stop': bool(events.build)}
         if path == '/api/scan':
             boards = discover()
             log('Scan: %d board(s) found%s' % (len(boards), ''.join(
@@ -2382,6 +2411,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return run_job('Upload', upload, a['project'], a.get('run', True), a.get('default', False))
         if path == '/api/build':
             return run_job('Build FPGA', build_fpga, a['project'])
+        if path == '/api/build/stop':
+            return stop_build()
         if path == '/api/savelog':                 # the monitor (or another panel) saved as a text file
             d = os.path.join(ws(), '_logs')           # ('_': not listed as a project)
             os.makedirs(d, exist_ok=True)
@@ -2522,6 +2553,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == '/api/settings':
             if a.get('fpga_tool') in ('builtin', 'vivado'):
                 settings['fpga_tool'] = a['fpga_tool']
+            if 'fpga_minutes' in a:
+                settings['fpga_minutes'] = min(max(int(a['fpga_minutes'] or 0), 0), 24 * 60)
             if a.get('board') in board_profiles.ids():
                 settings['board'] = a['board']
             for k in ('workspace', 'vivado'):

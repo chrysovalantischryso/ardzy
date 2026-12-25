@@ -156,6 +156,8 @@ code { font-family: var(--mono); font-size: 13px; }
 /* status bar */
 .status { display: flex; gap: 16px; align-items: center; padding: 4px 12px; font-size: 13px; color: var(--muted); background: var(--side); border-top: 1px solid var(--line); }
 #stJob.busy::before { content: ""; display: inline-block; width: 10px; height: 10px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; margin-right: 6px; vertical-align: -1px; animation: spin .8s linear infinite; }
+.status button { padding: 0 9px; font-size: 12.5px; line-height: 1.5; color: var(--err); border-color: var(--err); margin-left: -6px; }
+.status button[hidden] { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* dialogs */
