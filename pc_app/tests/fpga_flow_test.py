@@ -44,7 +44,7 @@ Info: Max frequency for clock 'clk': 104.25 MHz (PASS at 100.00 MHz)
 seen = {}
 
 
-def fake_run(cmd, cwd, log, prefix, keep=None):
+def fake_run(run, cmd, cwd, log, prefix, keep=None):
     if 'nextpnr' in os.path.basename(cmd[0]):
         seen['cmd'], seen['db'] = cmd, open(os.path.join(cwd, flow.CHIPDB), 'rb').read()
         seen['design'] = json.load(open(os.path.join(cwd, 'design.json')))

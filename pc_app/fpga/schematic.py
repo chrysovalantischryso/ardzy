@@ -42,7 +42,7 @@ def netlist(proj, log=None):
     reads = '; '.join('read_verilog %s"%s"' % ('-sv ' if f.endswith('.sv') else '', f) for f in files)
     out = []
     try:
-        flow._run([os.path.join(flow.plain_path(tdir), 'bin', 'yosys.exe'), '-q', '-p',
+        flow._run(flow.runtool.Build(), [os.path.join(flow.plain_path(tdir), 'bin', 'yosys.exe'), '-q', '-p',
                    '%s; hierarchy -top %s; proc; opt_clean; write_json schematic.json' % (reads, top)],
                   work, (lambda s, k=None: out.append(s)), '', keep=lambda l: l.startswith('ERROR'))
     except RuntimeError:

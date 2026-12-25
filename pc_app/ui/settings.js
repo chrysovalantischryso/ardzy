@@ -163,6 +163,8 @@ function appRender() {
       <p class="hint">${T('With a board connected, designs are always built for that board. A project can name its board in fpga.json: {"board": "ebaz4205"}.')}</p>
       <label>${T('FPGA build tool')} <select id="appTool">${opt('builtin', T('Built-in (Yosys + nextpnr, no Vivado needed)'), set.fpga_tool || 'builtin')}${opt('vivado', 'Vivado (build.tcl)', set.fpga_tool)}</select></label>
       <p class="hint">${esc(appEngine.toolInfo)}</p>
+      <label>${T('Time limit of an FPGA build (minutes, 0 = none)')} <input id="appMinutes" type="number" min="0" max="1440" step="1" value="${set.fpga_minutes ?? 60}"></label>
+      <p class="hint">${T('When the time is up after a first try of place and route, the best try is used.')}</p>
       <label>Vivado (vivado.bat) <input id="appViv" value="${esc(set.vivado || '')}" spellcheck="false"></label>
       <div class="row"><button class="primary small" id="appSaveEngine">${T('Save')}</button><span class="hint" id="appSaved"></span></div>`;
   } else if (appSection === 'langs') {
@@ -201,6 +203,7 @@ function appRender() {
     if ($('appHosts')) body.manual_hosts = $('appHosts').value.split(',').map(x => x.trim()).filter(Boolean);
     if ($('appViv')) body.vivado = $('appViv').value.trim();
     if ($('appTool')) body.fpga_tool = $('appTool').value;
+    if ($('appMinutes') && $('appMinutes').value !== '') body.fpga_minutes = +$('appMinutes').value;
     if ($('appBoard')) body.board = $('appBoard').value;
     const r = await api('/api/settings', body);
     $('appSaved').textContent = r.ok === false ? r.out : T('Saved.');

@@ -236,7 +236,8 @@ port 41414, also over a direct cable). Everything is inside the app, nothing els
   Lua, Go, Rust, Verilog. **Check**, **Upload** (Ctrl+U),
   **Examples** (16), **Libraries** (the Arduino Library Manager list), Monitor with input, Plotter.
 - **Build FPGA** without Vivado: Yosys + nextpnr + Ardzy's own bitstream writer (`pc_app\tools\fpga`,
-  library `pc_app\fpga\hdl`). Vivado still works if chosen in Settings.
+  library `pc_app\fpga\hdl`). Vivado still works if chosen in Settings. **Stop build** (status bar) ends a build that
+  takes too long; the time limit is in Settings.
 - **Board**, **I/O**, **Tools** (logic analyzer, PWM, frequency meters, UART, I2C), **Map** (the board drawn to scale or
   as a photo, nets, pin search, pin table), **System** (processes, services, logs, register explorer, speed tests,
   settings, system update).

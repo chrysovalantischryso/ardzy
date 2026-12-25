@@ -10,12 +10,13 @@ The board (fpga.json {"board": "ebaz4205"}, else the one asked for, else the S9)
 design must keep: on the EBAZ4205 the Ethernet PHY hangs on FPGA pins, so the build adds the Ethernet
 connection (and the two LEDs, when the design does not use their pins) to every design by itself.
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time
+import json, os, re, shutil, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import fasm2bit  # noqa: E402
+import runtool  # noqa: E402
 sys.path.insert(0, os.path.dirname(HERE))
 import boards  # noqa: E402
 
@@ -317,28 +318,39 @@ def debug_signals(flat_json, top, dbg):
     return out, nets
 
 
-def _run(cmd, cwd, log, prefix, keep=None):
-    flags = 0x08000000 if os.name == 'nt' else 0          # CREATE_NO_WINDOW
+def _run(run, cmd, cwd, log, prefix, keep=None):
     env = None
     if not cwd.isascii():                    # (Yosys makes its own temporary files, in a folder it can name)
         env = dict(os.environ, TMP=plain_path(cwd), TEMP=plain_path(cwd))
-    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         errors='replace', creationflags=flags, env=env)
     tail = []
-    for line in p.stdout:
-        line = line.rstrip()
-        tail = (tail + [line])[-40:]
+
+    def each(line):
+        tail.append(line)
+        del tail[:-15]
         if keep and keep(line):
             log(prefix + line)
-    if p.wait():
-        for l in tail[-15:]:
+    code = run.run(cmd, each, cwd=cwd, env=env)
+    if code:
+        for l in tail:
             log(prefix + l, 'err')
-        raise RuntimeError('%s failed (exit code %d)' % (os.path.basename(cmd[0]), p.returncode))
+        raise RuntimeError('%s failed (exit code %d)' % (os.path.basename(cmd[0]), code))
 
 
-def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
-    """Build the project's FPGA design for a board. Returns the path of the .bit (inside the project)."""
+def remove(folder):
+    """Delete a work folder. Windows can hold the files of a build that was just stopped for a moment longer."""
+    for _ in range(30):
+        shutil.rmtree(folder, ignore_errors=True)
+        if not os.path.exists(folder):
+            break
+        time.sleep(0.1)
+
+
+def build(proj, log=print, freq_mhz=100, out_name=None, board=None, run=None):
+    """Build the project's FPGA design for a board. Returns the path of the .bit (inside the project).
+    run: a runtool.Build, to stop it (runtool.Stopped) or to give it a time limit (runtool.TimeUp). Then nothing in the
+    project changes. When the time is up after a first try of place and route, the best try is used."""
     t0 = time.time()
+    run = run or runtool.Build()
     tdir = tools_dir()
     if not tdir:
         raise RuntimeError('the built-in FPGA toolchain is missing (tools/fpga)')
@@ -359,7 +371,7 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
     part = prof.get('part', PART)
     eth = (prof.get('ethernet') or {}).get('pins') or {}
     work = os.path.join(tempfile.gettempdir(), 'ardzy_fpga', re.sub(r'[^\w.-]', '_', name))
-    shutil.rmtree(work, ignore_errors=True)
+    remove(work)
     os.makedirs(work)
     files = []
     for f in srcs + lib:
@@ -380,7 +392,7 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
     synth_top, extra, board_xdc, cmds, debug_info = top, '', [], [], None
     if eth or dbg:
         # 1. where the design's ARM side (PS7) is: the Ethernet and the analyzer hang on it
-        _run([yosys, '-q', '-p', '%s; hierarchy -top %s; proc; flatten; tee -q -o ps7.txt select -list w:*ardzy_fclk%s'
+        _run(run, [yosys, '-q', '-p', '%s; hierarchy -top %s; proc; flatten; tee -q -o ps7.txt select -list w:*ardzy_fclk%s'
               % (reads, top, '; write_json flat.json' if dbg else '')], work, log, '     ', keep=lambda l: l.startswith('ERROR'))
         found = [l.strip().split('/', 1)[1] for l in open(os.path.join(work, 'ps7.txt')) if '/' in l]
         if len(found) > 1:
@@ -405,7 +417,7 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
         if found and not dbg:
             prefix = found[0][:-len('ardzy_fclk')]
         else:                            # a top around the design: the analyzer, and the ARM side when it has none
-            _run([yosys, '-q', '-p', '%s; hierarchy -top %s; proc; write_json pre.json' % (reads, top)], work, log, '     ',
+            _run(run, [yosys, '-q', '-p', '%s; hierarchy -top %s; proc; write_json pre.json' % (reads, top)], work, log, '     ',
                  keep=lambda l: l.startswith('ERROR'))
             open(os.path.join(work, 'ardzy_board_top.v'), 'w').write(
                 _wrapper(os.path.join(work, 'pre.json'), top, ps7=not found, ila=ila))
@@ -450,7 +462,7 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
     if cmds:
         extra = 'hierarchy -top %s; proc; flatten; %s; ' % (synth_top, '; '.join(cmds))
     script = '%s; %ssynth_xilinx -flatten -abc9 -arch xc7 -top %s; stat; write_json design.json' % (reads, extra, synth_top)
-    _run([yosys, '-q', '-l', 'yosys.log', '-p', script], work, log, '     ',
+    _run(run, [yosys, '-q', '-l', 'yosys.log', '-p', script], work, log, '     ',
          keep=lambda l: (l.startswith(('ERROR', 'Warning: Replacing', 'Warning: Wire', 'Warning: Driver-driver conflict',
                                        'Warning: multiple conflicting drivers'))
                          and 'Replacing memory' not in l and 'floating point parameter' not in l))
@@ -473,10 +485,16 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
     for seed in (1, 2, 3, 4, 5):
         t = time.time()
         fasm = 'design_%d.fasm' % seed
-        _run([os.path.join(bindir, 'nextpnr-himbaechel.exe'), '--device', part, '--chipdb', CHIPDB, '--json', 'design.json',
-              '-o', 'xdc=pins.xdc', '-o', 'fasm=' + fasm, '--router', 'router2', '--freq', '%g' % freq,
-              '--seed', str(seed), '--timing-allow-fail', '-l', 'nextpnr.log', '--quiet'], work, log, '     ',
-             keep=lambda l: l.startswith('ERROR') and 'time violation' not in l)
+        try:
+            _run(run, [os.path.join(bindir, 'nextpnr-himbaechel.exe'), '--device', part, '--chipdb', CHIPDB, '--json', 'design.json',
+                       '-o', 'xdc=pins.xdc', '-o', 'fasm=' + fasm, '--router', 'router2', '--freq', '%g' % freq,
+                       '--seed', str(seed), '--timing-allow-fail', '-l', 'nextpnr.log', '--quiet'], work, log, '     ',
+                 keep=lambda l: l.startswith('ERROR') and 'time violation' not in l)
+        except runtool.TimeUp as e:
+            if best is None:
+                raise
+            log('     %s in try %d: no more tries' % (e, seed), 'warn')
+            break
         text = read_nextpnr_log(os.path.join(work, 'nextpnr.log'))
         # the log has a report after placement and one after routing: the later line of a clock wins
         clocks = {}
@@ -496,6 +514,7 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
             best = (score, fasm, seed, dict(clocks), hold, critical_paths(text))
         if ok:
             break
+    run.no_limit()
     (ok, _, _), fasm, seed, best_clocks, best_hold, best_paths = best
     shutil.copy(os.path.join(work, fasm), os.path.join(work, 'design.fasm'))
     if not ok:
@@ -506,6 +525,7 @@ def build(proj, log=print, freq_mhz=100, out_name=None, board=None):
     bit = os.path.join(work, name + '.bit')
     fasm2bit.assemble(os.path.join(tdir, 'db', 'zynq7'), part, os.path.join(work, 'design.fasm'), bit,
                       log=lambda s: log('     ' + s))
+    run.check()
     dst = os.path.join(proj, name + '.bit')
     shutil.copy(bit, dst)
     cells = cell_counts(os.path.join(work, 'yosys.log'))

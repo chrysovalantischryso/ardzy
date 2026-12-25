@@ -480,10 +480,10 @@ $('bkSim').onclick = async () => {                            // FPGA blocks: a 
 $('bkStop').onclick = () => boardAction('stop');
 $('bkCodeBtn').onclick = () => { $('bkSplit').classList.toggle('nocode'); setTimeout(() => { Blockly.svgResize(BK.ws); BK.cm.refresh(); }, 0); };
 window.blocksShow = blocksShow;
-window.BK_after = async ok => {                               // the build of an FPGA blocks design ended
+window.BK_after = async state => {                              // the build of an FPGA blocks design ended
   const p = BK.uploadAfterBuild; BK.uploadAfterBuild = null;
-  if (!p) return;
-  if (!ok) { out('The FPGA build did not work: see above (and Problems).', 'err'); return; }
+  if (!p || state === 'stopped') return;
+  if (state !== 'ok') { out('The FPGA build did not work: see above (and Problems).', 'err'); return; }
   if (S.project !== p) selectProject(p);
   await doUpload();
 };
