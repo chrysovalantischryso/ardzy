@@ -4,6 +4,8 @@ rem Built in a temp folder first, then copied over dist\Ardzy, so a running Ardz
 rem started from it) cannot break the build by locking files.
 rem Inside: the UI, project templates, the built-in FPGA toolchain (tools\fpga, made by
 rem fpga\make_toolchain.sh) + the Ardzy FPGA library (fpga\hdl), and the Arduino examples.
+rem (setlocal: the command window is back in its own folder at the end)
+setlocal
 cd /d "%~dp0"
 if not exist "%~dp0tools\fpga\bin\nextpnr-himbaechel.exe" (echo tools\fpga missing: run fpga\make_toolchain.sh first & exit /b 1)
 python make_icon.py
